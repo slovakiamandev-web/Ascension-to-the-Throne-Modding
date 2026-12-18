@@ -48,6 +48,11 @@
  *       reverse|<file>                         animation / root motion played backwards
  *       smooth|<file>|<a>|<b>|<sway>|<surge>   root motion (.trk): the steps of frames a..b-1 pulled
  *                                              towards their average (keep sway / surge of the rest)
+ *       pose|<file>|<base>|<frame>             animation (.ska) kept as MOTION (each bone's transform
+ *                                              after a pose): put onto <base>'s frame <frame>, bone by
+ *                                              bone - a new animation for a game model ships as its
+ *                                              motion and gets the model's own pose here
+ *                                              (tools/attt_models.py animation_motion / motion_on_pose)
  *       gap|<file>|<contour>|<new>|<i1>|<t1>|<i2>|<t2>|<i3>|<t3>|<i4>|<t4>
  *       detour|<file>|<contour>|<after>|<at x>|<at z>|<x>|<z>|...
  *                                              collision model (.gdl): a walkable gap / pocket in
@@ -1431,6 +1436,105 @@ static int anim_reverse(Buf *b, const char *name)
 /* a steadier root motion (the camera follows it): inside the loop (steps a..b-1) each frame's
    sideways (x) and forward (y) step is pulled towards the loop's average step; sway / surge = how
    much of the difference is kept. Steps outside the loop and the height are left as they are. */
+/* the "pose" edit: tools/attt_models.py motion_on_pose, the same steps in the same order (so both give
+   the same floats). A bone's six numbers [pitch, yaw, roll, x, y, z] are D3DXMatrixRotationYawPitchRoll
+   (roll about z, then pitch about x, then yaw about y) + a translation. */
+static void rot_game(const double *s, double r[3][3])
+{
+    double cx = cos(s[0]), sx = sin(s[0]), cy = cos(s[1]), sy = sin(s[1]), cz = cos(s[2]), sz = sin(s[2]);
+    double rx[3][3] = { { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } };
+    double ry[3][3] = { { cy, 0, sy }, { 0, 1, 0 }, { -sy, 0, cy } };
+    double rz[3][3] = { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } };
+    double xz[3][3];
+    int i, j;
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            xz[i][j] = rx[i][0] * rz[0][j] + rx[i][1] * rz[1][j] + rx[i][2] * rz[2][j];
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            r[i][j] = ry[i][0] * xz[0][j] + ry[i][1] * xz[1][j] + ry[i][2] * xz[2][j];
+}
+
+/* q after s, written back as six floats (as _six_compose + _six_from) */
+static void six_compose(const float *qf, const float *sf, float *out)
+{
+    double q[6], s[6], rq[3][3], rs[3][3], r[3][3], t[3], pitch, yaw, roll;
+    int i, j;
+    for (i = 0; i < 6; i++) {
+        q[i] = qf[i];
+        s[i] = sf[i];
+    }
+    rot_game(q, rq);
+    rot_game(s, rs);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++)
+            r[i][j] = rq[i][0] * rs[0][j] + rq[i][1] * rs[1][j] + rq[i][2] * rs[2][j];
+    for (i = 0; i < 3; i++)
+        t[i] = rq[i][0] * s[3] + rq[i][1] * s[4] + rq[i][2] * s[5] + q[3 + i];
+    for (j = 0; j < 3; j++) {                       /* strip any scale (none here, but as the reference) */
+        double n = sqrt(r[0][j] * r[0][j] + r[1][j] * r[1][j] + r[2][j] * r[2][j]);
+        if (n == 0.0)
+            n = 1.0;
+        for (i = 0; i < 3; i++)
+            r[i][j] /= n;
+    }
+    pitch = asin(-r[1][2] > 1.0 ? 1.0 : (-r[1][2] < -1.0 ? -1.0 : -r[1][2]));
+    if (fabs(cos(pitch)) > 1e-6) {
+        yaw = atan2(r[0][2], r[2][2]);
+        roll = atan2(r[1][0], r[1][1]);
+    } else {
+        yaw = atan2(-r[2][0], r[0][0]);
+        roll = 0.0;
+    }
+    out[0] = (float)pitch;
+    out[1] = (float)yaw;
+    out[2] = (float)roll;
+    for (i = 0; i < 3; i++)
+        out[3 + i] = (float)t[i];
+}
+
+/* every frame of the motion (b) put onto frame `frame` of the animation `base` (a game file, or a mod's
+   replacement); both must have the same blocks and bones */
+static int anim_on_pose(Buf *b, const char *base, int frame)
+{
+    DWORD at[256], bat[256], size;
+    int nb = ska_blocks(b, at, 256), nbb, i;
+    Buf bb;
+    if (nb < 0 || frame < 0)
+        return -1;
+    bb.d = read_original(base, &size);
+    if (bb.d == NULL) {
+        logmsg("file edit: pose base %s not found", base);
+        return -4;
+    }
+    bb.n = size;
+    nbb = ska_blocks(&bb, bat, 256);
+    if (nbb != nb) {
+        logmsg("file edit: pose base %s has %d blocks, the motion %d", base, nbb, nb);
+        free(bb.d);
+        return -5;
+    }
+    for (i = 0; i < nb; i++) {
+        DWORD bones = *(DWORD *)(b->d + at[i]), frames = *(DWORD *)(b->d + at[i] + 4), k, x;
+        float *v = (float *)(b->d + at[i] + 8);
+        const float *pose = (const float *)(bb.d + bat[i] + 8) + (DWORD)frame * bones * 6;
+        if (*(DWORD *)(bb.d + bat[i]) != bones || (DWORD)frame >= *(DWORD *)(bb.d + bat[i] + 4)) {
+            logmsg("file edit: pose base %s block %d does not fit (bones %lu / frame %d)", base, i,
+                   (unsigned long)bones, frame);
+            free(bb.d);
+            return -5;
+        }
+        for (k = 0; k < frames; k++)
+            for (x = 0; x < bones; x++) {
+                float out[6];
+                six_compose(v + (k * bones + x) * 6, pose + x * 6, out);
+                memcpy(v + (k * bones + x) * 6, out, sizeof(out));
+            }
+    }
+    free(bb.d);
+    return 1;
+}
+
 static int trk_smooth(Buf *b, const char *name, int a, int z, double sway, double surge)
 {
     Trk t;
@@ -1911,6 +2015,41 @@ static int edit_gdl(Buf *b, const char *name)
 
 static int build_file_now(const char *name, char *out);
 
+/* 2.0.3: a file whose edits could not be made (its source not in the paks, the cache not writable) - the
+ * engine gets the source itself when it is the same kind of file (same extension), so a mod asking for a
+ * name no pak holds does not stop the game with "cannot open file". Remembered, so it is tried and
+ * logged once per run. */
+static char failed[64][128], failed_source[64][128];
+static int nfailed;
+
+static int build_fallback(const char *name, const char *source, char *out)
+{
+    const char *a = strrchr(name, '.'), *b = strrchr(source, '.');
+    int k;
+
+    for (k = 0; k < nfailed; k++)
+        if (_stricmp(failed[k], name) == 0) {
+            if (failed_source[k][0] == '\0')
+                return 0;
+            strcpy(out, failed_source[k]);
+            return 1;
+        }
+    if (nfailed >= 64)
+        return 0;
+    k = nfailed++;
+    strncpy(failed[k], name, 127);
+    failed[k][127] = '\0';
+    failed_source[k][0] = '\0';
+    if (a == NULL || b == NULL || _stricmp(a, b) != 0 || _stricmp(name, source) == 0 || strlen(source) > 127) {
+        logmsg("file edit %s: not built - nothing can stand in for it", name);
+        return 0;
+    }
+    strcpy(failed_source[k], source);
+    strcpy(out, source);
+    logmsg("file edit %s: not built - the engine gets %s unchanged instead", name, source);
+    return 1;
+}
+
 /* If the requested name has file edits, builds the edited copy in Mods/_cache from its source (the
  * "from" edit, else the file itself) and puts its path in out. Direct3D runs the game's FPU in single
  * precision; the edits are worked out in full double precision, so they come out exactly like the
@@ -1946,6 +2085,9 @@ static int build_file_now(const char *name, char *out)
         }
     if (!has)
         return 0;
+    for (k = 0; k < nfailed; k++)
+        if (_stricmp(failed[k], name) == 0)
+            return build_fallback(name, source, out);
     mods_path(cache, "_cache\\");
     strcat(cache, name);
     for (k = 0; k < nbuilt; k++)
@@ -1956,13 +2098,13 @@ static int build_file_now(const char *name, char *out)
     b.d = read_original(source, &size);
     if (b.d == NULL) {
         logmsg("file edit %s: %s not found - left alone", name, source);
-        return 0;
+        return build_fallback(name, source, out);
     }
     {
         unsigned char *t = (unsigned char *)realloc(b.d, size + 1);   /* room for the closing 0 */
         if (t == NULL) {
             free(b.d);
-            return 0;
+            return build_fallback(name, source, out);
         }
         b.d = t;
         b.n = size;
@@ -1989,6 +2131,8 @@ static int build_file_now(const char *name, char *out)
             r = anim_reverse(&b, name);
         else if (strcmp(kind, "smooth") == 0 && e->n == 6)
             r = trk_smooth(&b, name, atoi(e->f[2]), atoi(e->f[3]), strtod(e->f[4], NULL), strtod(e->f[5], NULL));
+        else if (strcmp(kind, "pose") == 0 && e->n == 4)
+            r = anim_on_pose(&b, e->f[2], atoi(e->f[3]));
         if (r <= 0 && strcmp(kind, "clear") != 0)
             logmsg("file edit %s: %s %s changed nothing (%d)", name, kind, e->n > 2 ? e->f[2] : "", r);
         else if (r < 0)
@@ -2010,7 +2154,7 @@ static int build_file_now(const char *name, char *out)
         if (f) fclose(f);
         free(b.d);
         logmsg("file edit %s: cannot write %s", name, cache);
-        return 0;
+        return build_fallback(name, source, out);
     }
     fclose(f);
     free(b.d);
@@ -2415,6 +2559,9 @@ static int literal_is(DWORD addr, const char *text)
 static const Build *pick_build(void)
 {
     size_t i;
+#ifdef TEST_UNKNOWN_BUILD
+    return NULL;                      /* test builds only (-DTEST_UNKNOWN_BUILD): act as on an exe we do not know */
+#endif
     for (i = 0; i < sizeof(BUILDS) / sizeof(BUILDS[0]); i++) {
         const Build *b = &BUILDS[i];
         if (readable(b->find, sizeof(FIND_PROLOGUE)) &&

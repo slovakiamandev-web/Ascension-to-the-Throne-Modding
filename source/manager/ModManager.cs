@@ -26,7 +26,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("slovakiaman")]
 [assembly: System.Reflection.AssemblyCopyright("AttT Mod Framework by slovakiaman")]
 [assembly: System.Reflection.AssemblyDescription("Mod manager and launcher for Ascension to the Throne, by slovakiaman")]
-[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.3.0")]
 
 namespace AttTModManager
 {
@@ -740,14 +740,22 @@ namespace AttTModManager
 
     // ---------------------------------------------------------------- the window
 
+    // The mod list, double-buffered: each repaint is drawn off screen and shown at once. Without it the list
+    // flickered whenever Windows had it repaint - e.g. under a window that redraws itself often (Unity Hub).
+    class BufferedListView : ListView
+    {
+        public BufferedListView() { DoubleBuffered = true; }
+    }
+
     class MainForm : Form
     {
         readonly ModSet set;
-        readonly ListView list = new ListView();
+        readonly ListView list = new BufferedListView();
         readonly TextBox details = new TextBox();
         readonly Button up = new Button(), down = new Button(), settings = new Button(), install = new Button(),
                         remove = new Button(), refresh = new Button(), folder = new Button(), play = new Button();
         bool filling, userToggle;
+        ExeResult exe;
 
         public MainForm(string gameDir)
         {
@@ -807,6 +815,8 @@ namespace AttTModManager
             var laa = new ToolStripMenuItem("Let the game use 4 GB of memory (large address aware)");
             laa.Click += delegate { ToggleLargeAddress(); };
             fwMenu.DropDownItems.Add(laa);
+            fwMenu.DropDownItems.Add(new ToolStripSeparator());
+            fwMenu.DropDownItems.Add("Check the game's exe...", null, delegate { ShowExeReport(false); });
             fwMenu.DropDownOpening += delegate
             {
                 try { laa.Checked = LargeAddress.IsSet(set.GameDir); laa.Enabled = true; }
@@ -852,6 +862,33 @@ namespace AttTModManager
             }
             PlaceFramework(false);
             Reload();
+            CheckExe();
+        }
+
+        // The game exe check (ExeCheck.cs): told once per exe when features will be off; the menu shows it any time.
+        void CheckExe()
+        {
+            exe = ExeCheck.Run(set.GameDir);
+            UpdateTitle();
+            if (exe.Error == null && exe.Off.Any() && !ExeCheck.AlreadyShown(set.GameDir, exe))
+            {
+                ShowExeReport(true);
+                ExeCheck.MarkShown(set.GameDir, exe);
+            }
+        }
+
+        void ShowExeReport(bool warning)
+        {
+            exe = ExeCheck.Run(set.GameDir);
+            UpdateTitle();
+            var intro = warning
+                ? "Your game's exe (ATThrone.exe) is not the one the framework was made for, so some features will be " +
+                  "switched off. The game and the other mods still work.\r\nIf you report a problem, please send us this " +
+                  "report: press \"Copy report\" and paste it into your message."
+                : "";
+            using (var f = new ReportForm("AttT Mod Manager - game exe check", intro,
+                                          ExeCheck.Report(set.GameDir, exe, set.FrameworkVersion)))
+                f.ShowDialog(this);
         }
 
         void PlaceFramework(bool asked)
@@ -899,6 +936,7 @@ namespace AttTModManager
             string state;
             if (Paks.Ours(set.GameDir) < 0) state = "framework NOT installed";
             else state = "framework " + (set.FrameworkVersion ?? "?");
+            if (exe != null) state += " - " + ExeCheck.Summary(exe);
             Text = "AttT Mod Manager - " + state;
         }
 
@@ -967,7 +1005,7 @@ namespace AttTModManager
         {
             var m = Selected;
             up.Enabled = down.Enabled = remove.Enabled = m != null;
-            settings.Enabled = m != null && m.HasConfig;
+            settings.Visible = m != null && m.HasConfig;      // only for a mod that has settings (config.txt)
             if (m == null) { details.Text = ""; return; }
             var sb = new StringBuilder();
             sb.Append(m.Name).Append(m.Version.Length > 0 ? " " + m.Version : "").Append(m.Author.Length > 0 ? " - " + m.Author : "").Append("\r\n");
@@ -1145,6 +1183,14 @@ namespace AttTModManager
                     return 0;
                 }
                 catch (Exception ex) { Console.WriteLine(ex.Message); return 1; }
+            }
+            if (args.Contains("--check"))            // --check: the game exe check report (ExeCheck.cs)
+            {
+                var s = new ModSet(gameDir);
+                s.Scan();
+                var r = ExeCheck.Run(gameDir);
+                Console.WriteLine(ExeCheck.Report(gameDir, r, s.FrameworkVersion));
+                return r.Error == null && !r.Off.Any() ? 0 : 2;
             }
             if (args.Contains("--scan"))
             {

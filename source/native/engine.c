@@ -190,6 +190,282 @@ static int match(DWORD a, const short *sig, int n)
     return 1;
 }
 
+/* ------------------------------------------------ game-specific addresses (engine 22)
+   Every address the engine patches or reads, one column per game build (the build bind_api
+   recognised by its Lua API layout). 0 = not found in that game: the code at the site is never
+   matched (address 0 is not readable), so the feature that needs it stays off there. The
+   original game's values are from the Steam exe 1.1.128.0; the sequel's are filled in as each
+   feature is ported (tools/exe_match.py, then a check of the code at the site). */
+typedef struct {
+    DWORD grid_cols;         /* hex grid: column count C */
+    DWORD grid_rows;         /* hex grid: row count R */
+    DWORD grid_stride;       /* hex grid: 2C + 1 */
+    DWORD grid_table;        /* hex grid: table of 16-byte entries */
+    DWORD area_obj;          /* the hovered troop's area display */
+    DWORD move_obj;          /* the acting troop's movement area display */
+    DWORD move_vt;           /* movement area: vtable */
+    DWORD move_mesh_vt;      /* movement area: mesh vtable */
+    DWORD area_vt;           /* hover area: vtable */
+    DWORD area_mesh_vt;      /* hover area: mesh vtable */
+    DWORD ctrl_vt;           /* battle controller: vtable */
+    DWORD grid_fill;         /* code: area fill reads the grid table */
+    DWORD grid_tx;           /* code: tile x store */
+    DWORD grid_tz;           /* code: tile z store */
+    DWORD grid_ton;          /* code: tile shown store */
+    DWORD grid_idx;          /* code: hex index from row/col */
+    DWORD grid_rows_code;    /* code: reads the row count */
+    DWORD ctrl_cursor;       /* code: controller cursor point +0xA0/+0xA8 */
+    DWORD area_code;         /* code: reads the hover area display */
+    DWORD area_fx;           /* code: area effect fields */
+    DWORD teleport_fx;       /* code: controller +0x2A0 (Teleport effect) */
+    DWORD area_refill;       /* code: the movement area refill */
+    DWORD spell_vt;          /* spell object: vtable */
+    DWORD spell_vt_slot;     /* spell object vtable slot +0x68 (CanTargetUnit) */
+    DWORD can_target_fn;     /* CanTargetUnit */
+    DWORD spell_armed;       /* code: controller +0x1C0 armed spell */
+    DWORD spell_type4;       /* code: spell Type 4 test */
+    DWORD spell_store;       /* code: spell point store */
+    DWORD place_at_hex;      /* put a unit on hex N (thiscall, ret 4) */
+    DWORD place_occupy;      /* code: hex occupant store */
+    DWORD defeat_site;       /* the call of Defeat in the turn update */
+    DWORD defeat_fn;         /* Defeat(scene, picture) */
+    DWORD won_fn;            /* EndBattleWon (thiscall, ret 8) */
+    DWORD pending_set_a;     /* end of the blow setter 0x511E10 (ret 8 + int3) */
+    DWORD pending_set_b;     /* epilogue of the Lua SetSubHealth setter 0x512A10 */
+    DWORD reg_ptr;           /* spell class registry pointer */
+    DWORD reg_get;           /* spell class registry getter */
+    DWORD reg_vtable;        /* spell class registry vtable */
+    DWORD map_index;         /* std::map<string, factory>::operator[] */
+    DWORD reg_ctor_lo;       /* registry constructor: scan start */
+    DWORD reg_ctor_hi;       /* registry constructor: scan end */
+    DWORD list_vtable;       /* action list vtable */
+    DWORD clip_vtable;       /* clip vtable */
+    DWORD list_ctor;         /* code: action list constructor stores its vtable */
+    DWORD action_play;       /* start an action */
+    DWORD crit_key;          /* code: GetCritKeyCast reads the action */
+    DWORD clip_ctor;         /* code: clip constructor stores its vtable */
+    DWORD tie_site;          /* turn order comparator: equal-speed branch */
+    DWORD tie_true;          /* comparator: return true */
+    DWORD tie_false;         /* comparator: return false */
+    DWORD tie_cmp;           /* comparator: compare the layout numbers */
+    DWORD ai_site;           /* enemy turn: je to 'nothing' */
+    DWORD ai_done;           /* enemy turn: the 'nothing' target */
+    DWORD walk_site;         /* walk towards: the chosen hex */
+    DWORD walk_back;         /* walk towards: after the replaced code */
+    DWORD fn_next;           /* controller: next troop */
+    DWORD fn_wait;           /* controller: WAIT */
+    DWORD fn_walk;           /* controller: walk towards troop N */
+    DWORD fn_area;           /* troop: move area */
+    DWORD ai_answer_code;    /* code: the 'shoot' compare before ai_site */
+    DWORD ai_shoot_push;     /* code: push "shoot" */
+    DWORD str_eq_import;     /* import slot: std::string operator== */
+    DWORD shoot_text;        /* the text "shoot" */
+    DWORD ai_fly;            /* code: the camera flight timer */
+    DWORD ai_again;          /* code: the call of the enemy turn again */
+    DWORD enemy_turn_fn;     /* the enemy turn */
+    DWORD area_end;          /* code: ret 8 of the move area function */
+    DWORD status_obj;        /* the status line object pointer */
+    DWORD status_set;        /* status line: set text */
+    DWORD str_ctor;          /* import slot: std::string(const char *) */
+    DWORD str_dtor;          /* import slot: ~std::string */
+    DWORD status_call;       /* code: the engine's own status call */
+    DWORD status_ctor_call;  /* code: its string constructor call */
+    DWORD status_dtor_call;  /* code: its string destructor call */
+    DWORD ctl_cursor_x;      /* controller: cursor ground point x */
+    DWORD ctl_cursor_z;      /* controller: cursor ground point z */
+    DWORD ctl_state;         /* controller: state (12 = the opening camera flight) */
+    DWORD ctl_teleport_fx;   /* controller: the Teleport area effect */
+    DWORD ctl_armed;         /* controller: the armed spell */
+    DWORD ctl_round1;        /* controller: 1 in the first round */
+    DWORD ctl_queue;         /* controller: current queue entry {troop, waited} */
+    DWORD ctl_fly_speed;     /* controller: camera flight turn speed */
+    DWORD ctl_fly_time;      /* controller: camera flight timer (ms) */
+    DWORD ctl_size;          /* controller: bytes read */
+    DWORD won_arg_a;         /* controller: EndBattleWon's 1st argument */
+    DWORD won_arg_b;         /* controller: EndBattleWon's 2nd argument */
+    DWORD scene_ctrl;        /* the Lua battle scene object: its controller */
+    DWORD menu_site;         /* the controller update's state switch: mov eax, [esi + ctl_state] */
+    DWORD menu_fn;           /* the battle screen opens its game menu (thiscall, no arguments) */
+    DWORD menu_input_code;   /* the key handler reading the input list (checks ctl_input) */
+    DWORD ctl_input;         /* controller: the input object (+0x660 key events, +0x664 count) */
+    DWORD ctl_screen;        /* controller: the battle screen (+0x110 its state: 0 battle, 4 menu) */
+    DWORD timer_tick;        /* the frame timer's tick (thiscall, frame ms at +0x14, returned in st0) */
+    DWORD bink_open_slot;    /* import slot: binkw32 _BinkOpen@8 (videos; 0 = the game has no Bink) */
+    DWORD shot_code;         /* the key handler's shot on a click (player's turn) */
+    DWORD shot_aim;          /* aimer ([ctl + ctl_aimer]): (troop, unit) - turn towards it */
+    DWORD shot_face;         /* controller: (troop, unit, player, 0) */
+    DWORD shot_note;         /* controller: (troop, target troop, 1, std::string, 0) */
+    DWORD shot_fire;         /* aimer: (troop, unit) - the shot itself */
+    DWORD shot_text;         /* the empty text the click passes to shot_note */
+    DWORD shot_done;         /* code: hovered = 0, state = 4 after the click's shot */
+} Sites;
+
+static const Sites SITES[] = {
+    {   /* Ascension to the Throne */
+        .grid_cols = 0x6CA8BC,
+        .grid_rows = 0x6CA8C0,
+        .grid_stride = 0x6CA8C4,
+        .grid_table = 0x6CA8C8,
+        .area_obj = 0x6CA8F4,
+        .move_obj = 0x6CA8F0,
+        .move_vt = 0x61479C,
+        .move_mesh_vt = 0x6147A4,
+        .area_vt = 0x6148A8,
+        .area_mesh_vt = 0x61483C,
+        .ctrl_vt = 0x6139C0,
+        .grid_fill = 0x4FD949,
+        .grid_tx = 0x4FD97E,
+        .grid_tz = 0x4FD989,
+        .grid_ton = 0x4FD98E,
+        .grid_idx = 0x4FCADC,
+        .grid_rows_code = 0x4FCAD2,
+        .ctrl_cursor = 0x51017C,
+        .area_code = 0x511797,
+        .area_fx = 0x523215,
+        .teleport_fx = 0x50F215,
+        .area_refill = 0x508415,
+        .spell_vt = 0x61D37C,
+        .spell_vt_slot = 0x61D3E4,
+        .can_target_fn = 0x573400,
+        .spell_armed = 0x5104CE,
+        .spell_type4 = 0x5733D6,
+        .spell_store = 0x5733E2,
+        .place_at_hex = 0x511B30,
+        .place_occupy = 0x511B84,
+        .defeat_site = 0x50BA2D,
+        .defeat_fn = 0x519990,
+        .won_fn = 0x51CEB0,
+        .pending_set_a = 0x511E34,
+        .pending_set_b = 0x512A8E,
+        .reg_ptr = 0x6CA52C,
+        .reg_get = 0x4C73E0,
+        .reg_vtable = 0x61D724,
+        .map_index = 0x5542E0,
+        .reg_ctor_lo = 0x5754F0,
+        .reg_ctor_hi = 0x575A10,
+        .list_vtable = 0x611CE8,
+        .clip_vtable = 0x60863C,
+        .list_ctor = 0x4CB9BB,
+        .action_play = 0x4CAFE0,
+        .crit_key = 0x513658,
+        .clip_ctor = 0x42B2FE,
+        .tie_site = 0x508876,
+        .tie_true = 0x508886,
+        .tie_false = 0x50888C,
+        .tie_cmp = 0x50887C,
+        .ai_site = 0x510BAF,
+        .ai_done = 0x510C5B,
+        .walk_site = 0x50C349,
+        .walk_back = 0x50C34F,
+        .fn_next = 0x50B9A0,
+        .fn_wait = 0x50C280,
+        .fn_walk = 0x50C2D0,
+        .fn_area = 0x51D6D0,
+        .ai_answer_code = 0x510BA4,
+        .ai_shoot_push = 0x510B9E,
+        .str_eq_import = 0x6071E4,
+        .shoot_text = 0x613204,
+        .ai_fly = 0x5112DA,
+        .ai_again = 0x5114B2,
+        .enemy_turn_fn = 0x510690,
+        .area_end = 0x51D9F2,
+        .status_obj = 0x6CA8DC,
+        .status_set = 0x4AF480,
+        .str_ctor = 0x607324,
+        .str_dtor = 0x607330,
+        .status_call = 0x51144F,
+        .status_ctor_call = 0x511440,
+        .status_dtor_call = 0x511471,
+        .ctl_cursor_x = 0x0A0,
+        .ctl_cursor_z = 0x0A8,
+        .ctl_state = 0x098,
+        .ctl_teleport_fx = 0x2A0,
+        .ctl_armed = 0x1C0,
+        .ctl_round1 = 0x1C4,
+        .ctl_queue = 0x27C,
+        .ctl_fly_speed = 0x280,
+        .ctl_fly_time = 0x284,
+        .ctl_size = 0x2A4,
+        .won_arg_a = 0x160,
+        .won_arg_b = 0x188,
+        .scene_ctrl = 0x0BC,
+        .menu_site = 0x5112C4, .menu_fn = 0x519CE0, .menu_input_code = 0x50EF65,
+        .ctl_input = 0x06C, .ctl_screen = 0x048,
+        .timer_tick = 0x4E4220,
+        .bink_open_slot = 0x607734,
+        .shot_code = 0x50F0B0, .shot_aim = 0x503D20, .shot_face = 0x50E2D0, .shot_note = 0x508BA0,
+        .shot_fire = 0x504D70, .shot_text = 0x60FA8B, .shot_done = 0x50F7D6,
+    },
+    {   /* Ascension to the Throne: Valkyrie - tools/port_engine_sites.py, 2026-12-03 */
+        .grid_cols = 0x880034, .grid_rows = 0x880038, .grid_stride = 0x88003C, .grid_table = 0x880040,
+        .area_obj = 0x88006C, .move_obj = 0x880068, .move_vt = 0x74EAAC, .move_mesh_vt = 0x74EAB4,
+        .area_vt = 0x74EBB8, .area_mesh_vt = 0x74EB4C, .ctrl_vt = 0x74DBEC,
+        .grid_fill = 0x635259, .grid_tx = 0x63528E, .grid_tz = 0x635299, .grid_ton = 0x63529E,
+        .grid_idx = 0x6344AC, .grid_rows_code = 0x6344A2, .ctrl_cursor = 0x647BFC, .area_code = 0x649227,
+        .area_fx = 0x65B3F5, .teleport_fx = 0x646C95, .area_refill = 0x63FDA5,
+        .spell_vt = 0x757684, .spell_vt_slot = 0x7576EC, .can_target_fn = 0x6AAD20, .spell_armed = 0x647F51,
+        .spell_type4 = 0x6AACF6, .spell_store = 0x6AAD02,
+        .place_at_hex = 0x6495C0, .place_occupy = 0x649614,
+        .defeat_site = 0x64331D, .defeat_fn = 0x651550, .won_fn = 0x654DF0,
+        .pending_set_a = 0x6498C4, .pending_set_b = 0x64A51E,
+        .reg_ptr = 0x87FCA4, .reg_get = 0x5FECA0, .reg_vtable = 0x757A54, .map_index = 0x5F64F0,
+        .reg_ctor_lo = 0x6ACE30, .reg_ctor_hi = 0x6AD350,
+        .list_vtable = 0x74BF18, .clip_vtable = 0x7425D4, .list_ctor = 0x6032EB, .action_play = 0x602910,
+        .crit_key = 0x64B0F8, .clip_ctor = 0x56271E,
+        .tie_site = 0x640176, .tie_true = 0x640186, .tie_false = 0x64018C, .tie_cmp = 0x64017C,
+        .ai_site = 0x64863F, .ai_done = 0x6486EB, .walk_site = 0x643C59, .walk_back = 0x643C5F,
+        .fn_next = 0x643290, .fn_wait = 0x643B90, .fn_walk = 0x643BE0, .fn_area = 0x6556C0,
+        .ai_answer_code = 0x648634, .ai_shoot_push = 0x64862E, .str_eq_import = 0x741394, .shoot_text = 0x74D434,
+        .ai_fly = 0x648D6A, .ai_again = 0x648F42, .enemy_turn_fn = 0x648120, .area_end = 0x6559E2,
+        .status_obj = 0x880054, .status_set = 0x5E7490, .str_ctor = 0x741380, .str_dtor = 0x741374,
+        .status_call = 0x648EDF, .status_ctor_call = 0x648ED0, .status_dtor_call = 0x648F01,
+        /* the controller: every field from +0x98 on is 4 bytes later than in the original */
+        .ctl_cursor_x = 0x0A4, .ctl_cursor_z = 0x0AC, .ctl_state = 0x09C, .ctl_teleport_fx = 0x2A4,
+        .ctl_armed = 0x1C4, .ctl_round1 = 0x1C8, .ctl_queue = 0x280, .ctl_fly_speed = 0x284,
+        .ctl_fly_time = 0x288, .ctl_size = 0x2A8, .won_arg_a = 0x164, .won_arg_b = 0x18C,
+        .scene_ctrl = 0x0BC,                  /* the Lua scene object (checked at run time) */
+        .menu_site = 0x648D54, .menu_fn = 0x6518A0, .menu_input_code = 0x6469E5,
+        .ctl_input = 0x070, .ctl_screen = 0x048,
+        .timer_tick = 0x61BFB0,
+    },
+};
+static Sites S;                       /* the running game's column (zero until bind_api) */
+/* targets the hand-written thunks jump to (assembly reads plain variables) */
+DWORD g_defeat_fn, g_won_fn, g_can_target_fn, g_tie_true, g_tie_false, g_tie_cmp, g_ai_done, g_walk_back,
+      g_won_arg_a, g_won_arg_b, g_ctl_state, g_menu_back;
+
+static void use_sites(size_t game)
+{
+    if (game < sizeof(SITES) / sizeof(SITES[0]))
+        S = SITES[game];
+    else
+        memset(&S, 0, sizeof S);
+    g_defeat_fn = S.defeat_fn; g_won_fn = S.won_fn; g_can_target_fn = S.can_target_fn;
+    g_tie_true = S.tie_true; g_tie_false = S.tie_false; g_tie_cmp = S.tie_cmp;
+    g_ai_done = S.ai_done; g_walk_back = S.walk_back;
+    g_won_arg_a = S.won_arg_a; g_won_arg_b = S.won_arg_b;
+    g_ctl_state = S.ctl_state; g_menu_back = S.menu_site ? S.menu_site + 6 : 0;
+}
+
+/* the DWORD at at + off is value (an address the code refers to) */
+static int refers(DWORD at, int off, DWORD value)
+{
+    return value != 0 && readable((void *)(at + off), 4) && *(const DWORD *)(at + off) == value;
+}
+
+/* the rel32 call (E8) or jump (0F 8x) at `at` goes to target */
+static int calls(DWORD at, DWORD target)
+{
+    const unsigned char *p = (const unsigned char *)at;
+    if (target == 0 || !readable(p, 6))
+        return 0;
+    if (p[0] == 0xE8 || p[0] == 0xE9)
+        return at + 5 + *(const LONG *)(p + 1) == target;
+    if (p[0] == 0x0F && (p[1] & 0xF0) == 0x80)
+        return at + 6 + *(const LONG *)(p + 2) == target;
+    return 0;
+}
+
 static int fail(const char *why)
 {
     snprintf(api_error, sizeof(api_error), "%s", why);
@@ -294,6 +570,7 @@ static int bind_api(void)
             for (i = 0; i < NAPI; i++)
                 *API_SLOT[i] = (void *)(pushnumber + API_BUILDS[b].at[i].delta);
             api_build = API_BUILDS[b].build;
+            use_sites(b);
             return api_state = 1;
         }
         if (b == 0)
@@ -388,7 +665,7 @@ static int call_method(lua_State *L, DWORD u, const char *name, const lua_Number
 }
 
 /* Position of a unit via its own GetPos (returns a table {x, y, z}). */
-static int unit_pos(lua_State *L, DWORD u, lua_Number *x, lua_Number *z)
+static int unit_pos3(lua_State *L, DWORD u, lua_Number *x, lua_Number *z, lua_Number *y)
 {
     int top = lua_gettop(L), ok = 0;
 
@@ -397,10 +674,19 @@ static int unit_pos(lua_State *L, DWORD u, lua_Number *x, lua_Number *z)
         *x = lua_tonumber(L, -1);
         lua_getfield(L, -2, "z");
         *z = lua_tonumber(L, -1);
+        if (y) {
+            lua_getfield(L, -3, "y");
+            *y = lua_tonumber(L, -1);
+        }
         ok = 1;
     }
     lua_settop(L, top);
     return ok;
+}
+
+static int unit_pos(lua_State *L, DWORD u, lua_Number *x, lua_Number *z)
+{
+    return unit_pos3(L, u, x, z, NULL);
 }
 
 /* The highest address the process can use: 2 GB normally, 4 GB when the exe is large-address-aware
@@ -437,7 +723,7 @@ static int collect_units(DWORD *out, int max)
 
 static int e_version(lua_State *L)
 {
-    lua_pushstring(L, "engine 17");
+    lua_pushstring(L, "engine 34");
     return 1;
 }
 
@@ -603,17 +889,18 @@ static int e_unit_stats(lua_State *L)
     return 1;
 }
 
-/* Engine.UnitPosition(u) -> x, z */
+/* Engine.UnitPosition(u) -> x, z, y (engine 21: y = the unit's height, from the same GetPos table) */
 static int e_unit_position(lua_State *L)
 {
     DWORD u = arg_handle(L, 1);
-    lua_Number x, z;
+    lua_Number x, z, y = 0;
 
-    if (!valid_unit(u) || !unit_pos(L, u, &x, &z))
+    if (!valid_unit(u) || !unit_pos3(L, u, &x, &z, &y))
         return 0;
     lua_pushnumber(L, x);
     lua_pushnumber(L, z);
-    return 2;
+    lua_pushnumber(L, y);
+    return 3;
 }
 
 /* Engine.DamageUnit(u, amount[, fromX, fromZ]) -> damage dealt
@@ -644,6 +931,89 @@ static int e_damage_unit(lua_State *L)
     call_method(L, u, "SubHealth", args, 1);
     lua_settop(L, top);
     lua_pushnumber(L, (lua_Number)dmg);
+    return 1;
+}
+
+/* engine 20: Engine.HealUnit(u, amount) -> health restored. Adds health with the unit's own
+   AddHealth method, clamped to what it is missing (a dead unit is never healed). */
+static int e_heal_unit(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+    lua_Number amount, args[1];
+    int hp, max, top = lua_gettop(L), n;
+
+    if (!valid_unit(u) || !arg_number(L, 2, &amount))
+        return 0;
+    hp = *(int *)(u + U_HEALTH);
+    max = *(int *)(u + U_MAX_HEALTH);
+    n = (int)amount;
+    if (hp <= 0 || n <= 0) n = 0;
+    if (n > max - hp) n = max - hp;
+    if (n > 0) {
+        args[0] = (lua_Number)n;
+        call_method(L, u, "AddHealth", args, 1);
+        lua_settop(L, top);
+    }
+    lua_pushnumber(L, (lua_Number)n);
+    return 1;
+}
+
+/* engine 20: Engine.ReduceHealth(u, amount) -> health taken. Lowers the unit's maximum health by
+   amount (at least 1 stays) and its health by the same amount, never below 1 (a living unit is never
+   killed this way; a dead one is left alone). The engine's SetHealth (0x513FA0, through the unit's own
+   SubHealth) clamps to the new maximum and redraws the health bar from it. */
+static int e_reduce_health(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+    lua_Number amount, args[1];
+    int hp, max, n, newMax, newHp, top = lua_gettop(L);
+
+    if (!valid_unit(u) || !arg_number(L, 2, &amount))
+        return 0;
+    hp = *(int *)(u + U_HEALTH);
+    max = *(int *)(u + U_MAX_HEALTH);
+    n = (int)amount;
+    if (hp <= 0 || n <= 0) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    newMax = max - n;
+    if (newMax < 1) newMax = 1;
+    newHp = hp - n;
+    if (newHp < 1) newHp = 1;
+    if (newHp > newMax) newHp = newMax;
+    *(int *)(u + U_MAX_HEALTH) = newMax;
+    args[0] = (lua_Number)(hp - newHp);
+    call_method(L, u, "SubHealth", args, 1);
+    lua_settop(L, top);
+    lua_pushnumber(L, (lua_Number)(hp - newHp));
+    return 1;
+}
+
+/* engine 25: Engine.RaiseHealth(u, amount) -> health given. The mirror of ReduceHealth: raises the
+   unit's maximum health by amount, then its health by the same amount with the unit's own AddHealth
+   (whose SetHealth clamps to the new maximum and redraws the health bar from it). A dead unit is left
+   alone. (The Difficulty mod's "weakened" debuff gives its health back this way when it is purified.) */
+static int e_raise_health(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+    lua_Number amount, args[1];
+    int hp, max, n, top = lua_gettop(L);
+
+    if (!valid_unit(u) || !arg_number(L, 2, &amount))
+        return 0;
+    hp = *(int *)(u + U_HEALTH);
+    max = *(int *)(u + U_MAX_HEALTH);
+    n = (int)amount;
+    if (hp <= 0 || n <= 0 || n > 1000000) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    *(int *)(u + U_MAX_HEALTH) = max + n;
+    args[0] = (lua_Number)n;
+    call_method(L, u, "AddHealth", args, 1);
+    lua_settop(L, top);
+    lua_pushnumber(L, (lua_Number)(*(int *)(u + U_HEALTH) - hp));
     return 1;
 }
 
@@ -878,43 +1248,48 @@ static int d_find_dword(lua_State *L)
      +0x64 byte shown (0x4FD920 fills it like this from a troop's area). The controller's
      +0x2A0 holds the Teleport effect.
    Every site is compared with the code before anything is read or written. */
-#define GRID_COLS    0x6CA8BC
-#define GRID_ROWS    0x6CA8C0
-#define GRID_STRIDE  0x6CA8C4
-#define GRID_TABLE   0x6CA8C8
-#define AREA_OBJ     0x6CA8F4
-#define MOVE_OBJ     0x6CA8F0
-#define MOVE_VT      0x61479C
-#define MOVE_MESH_VT 0x6147A4
-#define AREA_VT      0x6148A8
-#define AREA_MESH_VT 0x61483C
+#define GRID_COLS    S.grid_cols
+#define GRID_ROWS    S.grid_rows
+#define GRID_STRIDE  S.grid_stride
+#define GRID_TABLE   S.grid_table
+#define AREA_OBJ     S.area_obj
+#define MOVE_OBJ     S.move_obj
+#define MOVE_VT      S.move_vt
+#define MOVE_MESH_VT S.move_mesh_vt
+#define AREA_VT      S.area_vt
+#define AREA_MESH_VT S.area_mesh_vt
 #define AREA_TILES   1600
-#define CTRL_VT      0x6139C0
-#define SCENE_CTRL   0x0BC
+#define CTRL_VT      S.ctrl_vt
+#define SCENE_CTRL   S.scene_ctrl
 
 static int grid_state = -1;           /* -1 unchecked, 0 bad, 1 good */
 
 static int grid_code_ok(void)
 {
-    static const short fill[] = { 0x8B, 0x15, 0xC8, 0xA8, 0x6C, 0x00 };            /* 0x4FD949 */
+    static const short fill[] = { 0x8B, 0x15, ANY, ANY, ANY, ANY };            /* 0x4FD949 */
     static const short tx[] = { 0xF3, 0x0F, 0x11, 0x42, 0x58 };                     /* 0x4FD97E */
     static const short tz[] = { 0xF3, 0x0F, 0x11, 0x42, 0x60 };                     /* 0x4FD989 */
     static const short ton[] = { 0x88, 0x5A, 0x64 };                                /* 0x4FD98E */
-    static const short idx[] = { 0x0F, 0xAF, 0x0D, 0xC4, 0xA8, 0x6C, 0x00,
-                                 0x03, 0x0D, 0xBC, 0xA8, 0x6C, 0x00 };              /* 0x4FCADC */
-    static const short rows[] = { 0x8B, 0x0D, 0xC0, 0xA8, 0x6C, 0x00 };             /* 0x4FCAD2 */
-    static const short cz[] = { 0x8D, 0xAE, 0xA8, 0x00, 0x00, 0x00, 0x55,
-                                0x8D, 0x9E, 0xA0, 0x00, 0x00, 0x00 };               /* 0x51017C */
-    static const short area[] = { 0x8B, 0x0D, 0xF4, 0xA8, 0x6C, 0x00, 0x53, 0xE8 }; /* 0x511797 */
+    static const short idx[] = { 0x0F, 0xAF, 0x0D, ANY, ANY, ANY, ANY,
+                                 0x03, 0x0D, ANY, ANY, ANY, ANY };              /* 0x4FCADC */
+    static const short rows[] = { 0x8B, 0x0D, ANY, ANY, ANY, ANY };             /* 0x4FCAD2 */
+    static const short cz[] = { 0x8D, 0xAE, ANY, ANY, ANY, ANY, 0x55,
+                                0x8D, 0x9E, ANY, ANY, ANY, ANY };               /* 0x51017C */
+    static const short area[] = { 0x8B, 0x0D, ANY, ANY, ANY, ANY, 0x53, 0xE8 }; /* 0x511797 */
     static const short fx[] = { 0x8B, 0x4E, 0x78, 0x89, 0x46, 0x74, 0x83, 0xC0, 0x60,
                                 0x89, 0x4E, 0x40 };                                 /* 0x523215 */
-    static const short tp[] = { 0x8B, 0x86, 0xA0, 0x02, 0x00, 0x00 };               /* 0x50F215 */
+    static const short tp[] = { 0x8B, 0x86, ANY, ANY, ANY, ANY };               /* 0x50F215 */
 
     if (grid_state < 0)
-        grid_state = match(0x4FD949, fill, 6) && match(0x4FD97E, tx, 5) && match(0x4FD989, tz, 5) &&
-                     match(0x4FD98E, ton, 3) && match(0x4FCADC, idx, 13) && match(0x4FCAD2, rows, 6) &&
-                     match(0x51017C, cz, 13) && match(0x511797, area, 8) && match(0x523215, fx, 12) &&
-                     match(0x50F215, tp, 6);
+        grid_state = match(S.grid_fill, fill, 6) && refers(S.grid_fill, 2, S.grid_table) &&
+                     match(S.grid_tx, tx, 5) && match(S.grid_tz, tz, 5) && match(S.grid_ton, ton, 3) &&
+                     match(S.grid_idx, idx, 13) && refers(S.grid_idx, 3, S.grid_stride) &&
+                     refers(S.grid_idx, 9, S.grid_cols) &&
+                     match(S.grid_rows_code, rows, 6) && refers(S.grid_rows_code, 2, S.grid_rows) &&
+                     match(S.ctrl_cursor, cz, 13) && refers(S.ctrl_cursor, 2, S.ctl_cursor_z) &&
+                     refers(S.ctrl_cursor, 9, S.ctl_cursor_x) && match(S.area_code, area, 8) &&
+                     refers(S.area_code, 2, S.area_obj) && match(S.area_fx, fx, 12) &&
+                     match(S.teleport_fx, tp, 6) && refers(S.teleport_fx, 2, S.ctl_teleport_fx);
     return grid_state;
 }
 
@@ -1006,7 +1381,7 @@ static DWORD battle_ctrl(lua_State *L, int idx)
     if (!grid_code_ok() || scene == 0 || !readable((void *)(scene + SCENE_CTRL), 4))
         return 0;
     c = *(DWORD *)(scene + SCENE_CTRL);
-    if (!readable((void *)c, 0x2A4) || *(DWORD *)c != CTRL_VT)
+    if (!readable((void *)c, S.ctl_size) || *(DWORD *)c != CTRL_VT)
         return 0;
     return c;
 }
@@ -1019,8 +1394,8 @@ static int e_battle_cursor(lua_State *L)
 
     if (c == 0)
         return 0;
-    lua_pushnumber(L, *(float *)(c + 0xA0));
-    lua_pushnumber(L, *(float *)(c + 0xA8));
+    lua_pushnumber(L, *(float *)(c + S.ctl_cursor_x));
+    lua_pushnumber(L, *(float *)(c + S.ctl_cursor_z));
     return 2;
 }
 
@@ -1060,20 +1435,21 @@ static int put_tile(DWORD a, int k, const float *t, int h)
    puts the troop's own movement area and the hover display back (as the engine draws them). The engine itself redraws the area when the next troop acts. */
 static int e_show_hexes(lua_State *L)
 {
-    static const short refill[] = { 0x8B, 0x46, 0x64, 0x8B, 0x0D, 0xF0, 0xA8, 0x6C, 0x00,
+    static const short refill[] = { 0x8B, 0x46, 0x64, 0x8B, 0x0D, ANY, ANY, ANY, ANY,
                                     0x83, 0xC0, 0x60, 0x50, 0x83, 0xC1, 0x04, 0xE8 };  /* 0x508415 */
     const float *t;
     int n = grid_count(&t), top = lua_gettop(L), k = 0, i;
     DWORD c = battle_ctrl(L, 1), move, hover, fx;
     lua_Number style;
 
-    if (n == 0 || c == 0 || !arg_number(L, 2, &style) || style < -1 || style > 2 || !match(0x508415, refill, 17))
+    if (n == 0 || c == 0 || !arg_number(L, 2, &style) || style < -1 || style > 2 || !match(S.area_refill, refill, 17) ||
+        !refers(S.area_refill, 5, S.move_obj))
         return 0;
     move = area_obj(MOVE_OBJ, MOVE_VT, MOVE_MESH_VT);
     hover = area_obj(AREA_OBJ, AREA_VT, AREA_MESH_VT);
     if (move == 0 || hover == 0)
         return 0;
-    fx = style == 0 ? *(DWORD *)(hover + 0x78) : style == 2 ? *(DWORD *)(c + 0x2A0) : *(DWORD *)(hover + 0x7C);
+    fx = style == 0 ? *(DWORD *)(hover + 0x78) : style == 2 ? *(DWORD *)(c + S.ctl_teleport_fx) : *(DWORD *)(hover + 0x7C);
     if (fx == 0 || !readable((void *)fx, 4))
         return 0;
     if (style < 0) {                               /* the current troop's own area */
@@ -1117,9 +1493,16 @@ static int e_show_hexes(lua_State *L)
    yes for Type 4 and stores the unit's position (unit +0x64 x, +0x6C z - the live position, as
    in the hero object) as the spell's point (+0x6C/+0x74, which the cast 0x5737A0 turns into
    SpellGroundInfo). Every other Type goes to the original. */
-#define SPELL_VT_SLOT  0x61D3E4
-#define CAN_TARGET_FN  0x573400
+#define SPELL_VT_SLOT  S.spell_vt_slot
+#define CAN_TARGET_FN  S.can_target_fn
 
+#define C_TROOP_RULE  0x064                    /* controller: the acting troop */
+#define T_UNITS_RULE  0x058                    /* troop: its units (array, count) */
+#define T_UNITN_RULE  0x05C
+#define U_HEX_RULE    0x2BC                    /* unit: its hex */
+int rule_on = 0;                     /* a targeting rule is set (Engine.TargetRule, engine 28) */
+__attribute__((used)) int rule_allows(DWORD spell, DWORD unit);
+__attribute__((used)) int rule_unit(DWORD spell, DWORD unit);
 void unit_ground_thunk(void);
 __asm__(
     ".text\n"
@@ -1130,7 +1513,18 @@ __asm__(
     "    movl 4(%esp), %eax\n"            /* the unit */
     "    testl %eax, %eax\n"
     "    jz 2f\n"
-    "    movl %eax, 0x68(%ecx)\n"
+    "    cmpl $0, _rule_on\n"             /* a targeting rule: the unit must pass it too */
+    "    je 4f\n"
+    "    pushl %ecx\n"
+    "    pushl %eax\n"
+    "    pushl %ecx\n"
+    "    call _rule_allows\n"
+    "    addl $8, %esp\n"
+    "    popl %ecx\n"
+    "    testl %eax, %eax\n"
+    "    jz 2f\n"
+    "    movl 4(%esp), %eax\n"
+    "4:  movl %eax, 0x68(%ecx)\n"
     "    movl 0x64(%eax), %edx\n"
     "    movl %edx, 0x6C(%ecx)\n"
     "    movl $0, 0x70(%ecx)\n"
@@ -1140,20 +1534,575 @@ __asm__(
     "    ret $4\n"
     "2:  xorl %eax, %eax\n"
     "    ret $4\n"
-    "1:  movl $0x573400, %eax\n"
-    "    jmp *%eax\n");
+    "1:  cmpl $0, _rule_on\n"
+    "    je 3f\n"
+    "    pushl 4(%esp)\n"                 /* the unit */
+    "    pushl %ecx\n"                    /* the spell */
+    "    call _rule_unit\n"
+    "    addl $8, %esp\n"
+    "    ret $4\n"
+    "3:  jmp *_g_can_target_fn\n"
+    ".globl _point_rule_thunk\n"          /* CanTargetPoint (slot +0x6C): the ground point too */
+    "_point_rule_thunk:\n"
+    "    cmpl $0, _rule_on\n"
+    "    je 5f\n"
+    "    pushl 4(%esp)\n"                 /* the point {x, y, z} */
+    "    pushl %ecx\n"
+    "    call _rule_point\n"
+    "    addl $8, %esp\n"
+    "    ret $4\n"
+    "5:  jmp *_g_can_point_fn\n");
 
 static int unit_ground_patched = 0;
+
+/* ------------------------------------- targeting rules for one armed spell (engine 28)
+   Engine.TargetRule(scene, maxHexes, flags) makes the spell the acting troop arms next (until it
+   is cast or put down, or the turn passes) refuse targets: farther than maxHexes hex steps from
+   the nearest unit of the acting troop (0 = any distance), and by flags: 1 = only the acting
+   troop's own units, 2 = only enemies, 4 = only allies. The cursor then shows the refusal (red X)
+   as for any target the spell cannot take, and a click does nothing. Both questions the engine
+   asks the armed spell go through here: CanTargetUnit (slot +0x68, the hook above) and
+   CanTargetPoint (slot +0x6C = 0x5733C0, a ground point {x, y, z}: the hex under it). The enemy
+   AI asks CanTargetUnit too - the rule only applies while its troop acts and its spell is armed.
+   Hex steps: the battle grid's columns are 7.25 apart and every other column is shifted half a
+   row (flat-topped hexes), so in "doubled" coordinates (column, 2 x row + shift) the distance is
+   |dc| + max(0, (|dh| - |dc|) / 2). */
+typedef int (__attribute__((thiscall)) *target_fn)(void *self, DWORD arg);
+DWORD g_can_point_fn = 0;
+static DWORD rule_ctl = 0, rule_troop = 0, rule_spell = 0;
+static int rule_max = 0, rule_flags = 0, rule_refused = 0;
+
+/* hex i -> doubled coordinates (column, 2 x row + shift); 0 when the grid is not readable */
+static int hex_coord(int i, int *col, int *dh)
+{
+    const float *t;
+    int n = grid_count(&t), cols, rows, w, c, r, odd;
+    float dzRow, shift;
+
+    if (n == 0 || i < 0 || i >= n)
+        return 0;
+    cols = *(int *)GRID_COLS;
+    rows = *(int *)GRID_ROWS;
+    w = 2 * cols + 1;
+    c = i % w - cols;
+    r = rows - i / w;
+    /* which way rows run and which way odd columns are shifted, from the grid itself */
+    dzRow = t[((rows - 1) * w + cols) * 4 + 1] - t[(rows * w + cols) * 4 + 1];      /* row 1 - row 0 */
+    shift = t[(rows * w + cols + 1) * 4 + 1] - t[(rows * w + cols) * 4 + 1];        /* column 1 - column 0 */
+    odd = (c % 2 != 0) ? ((shift > 0) == (dzRow > 0) ? 1 : -1) : 0;
+    *col = c;
+    *dh = 2 * r + odd;
+    return 1;
+}
+
+static int hex_steps(int a, int b)
+{
+    int ca, ha, cb, hb, dc, dh;
+
+    if (!hex_coord(a, &ca, &ha) || !hex_coord(b, &cb, &hb))
+        return 100000;
+    dc = ca > cb ? ca - cb : cb - ca;
+    dh = ha > hb ? ha - hb : hb - ha;
+    return dc + (dh > dc ? (dh - dc) / 2 : 0);
+}
+
+/* the rule's spell is the armed one of the rule's troop now (adopted the first time it is asked) */
+static int rule_active(DWORD spell)
+{
+    DWORD armed;
+
+    if (!rule_on || !readable((void *)rule_ctl, S.ctl_size) || *(DWORD *)rule_ctl != CTRL_VT)
+        return 0;
+    if (*(DWORD *)(rule_ctl + C_TROOP_RULE) != rule_troop) {       /* the turn has passed */
+        rule_on = 0;
+        return 0;
+    }
+    armed = *(DWORD *)(rule_ctl + S.ctl_armed);
+    if (armed != spell)
+        return 0;
+    if (rule_spell == 0)
+        rule_spell = spell;
+    else if (rule_spell != spell) {                                  /* another spell armed since */
+        rule_on = 0;
+        return 0;
+    }
+    return 1;
+}
+
+/* the nearest hex steps from the acting troop's units to hex h */
+static int troop_steps(int h)
+{
+    DWORD *arr = *(DWORD **)(rule_troop + T_UNITS_RULE);
+    int n = *(int *)(rule_troop + T_UNITN_RULE), i, best = 100000, d;
+
+    if (n <= 0 || n > 100 || !readable(arr, (size_t)n * 4))
+        return best;
+    for (i = 0; i < n; i++)
+        if (valid_unit(arr[i]) && *(int *)(arr[i] + U_HEALTH) > 0) {
+            d = hex_steps(*(int *)(arr[i] + U_HEX_RULE), h);
+            if (d < best)
+                best = d;
+        }
+    return best;
+}
+
+/* the rule allows unit u (the spell's own answer aside) */
+__attribute__((used)) int rule_allows(DWORD spell, DWORD u)
+{
+    int side;
+
+    if (!rule_active(spell))
+        return 1;
+    side = side_of(u);
+    if (side < 0)                        /* not a unit (the engine asks with 0 too): its own answer */
+        return 1;
+    if (rule_flags & 8) {                /* a free hex only: no unit is one */
+        rule_refused++;
+        return 0;
+    }
+    if (((rule_flags & 1) && *(DWORD *)(u + U_TROOP) != rule_troop) ||
+        ((rule_flags & 2) && side != 1) || ((rule_flags & 4) && side != 0) ||
+        (rule_max > 0 && troop_steps(*(int *)(u + U_HEX_RULE)) > rule_max)) {
+        rule_refused++;
+        return 0;
+    }
+    return 1;
+}
+
+/* CanTargetUnit with the rule: the spell's own answer, then the rule */
+__attribute__((used)) int rule_unit(DWORD spell, DWORD u)
+{
+    if ((((target_fn)CAN_TARGET_FN)((void *)spell, u) & 0xFF) == 0)    /* it answers in AL */
+        return 0;
+    return rule_allows(spell, u);
+}
+
+/* CanTargetPoint with the rule: the hex under the point must be in reach (unit flags do not apply) */
+__attribute__((used)) int rule_point(DWORD spell, DWORD p)
+{
+    const float *t, *pt = (const float *)p;
+    int n, i, best = -1;
+    float bd = 0;
+
+    if ((((target_fn)g_can_point_fn)((void *)spell, p) & 0xFF) == 0)
+        return 0;
+    if (!rule_active(spell) || (rule_max <= 0 && !(rule_flags & 8)) || !readable(pt, 12))
+        return 1;
+    n = grid_count(&t);
+    for (i = 0; i < n; i++) {
+        float dx = t[i * 4] - pt[0], dz = t[i * 4 + 1] - pt[2], d = dx * dx + dz * dz;
+        if (best < 0 || d < bd) { best = i; bd = d; }
+    }
+    if (best < 0 || (rule_max > 0 && troop_steps(best) > rule_max) ||
+        ((rule_flags & 8) && ((const unsigned char *)t)[best * 16 + 9] != 1)) {   /* 8: a free hex only */
+        rule_refused++;
+        return 0;
+    }
+    return 1;
+}
+
+void point_rule_thunk(void);
+static int point_rule_patched = 0;
+
+/* both spell slots point at our hooks (CanTargetUnit is shared with GroundSpellsOnUnits) */
+static int patch_rules(void)
+{
+    static const short orig[] = { 0x56, 0x8B, 0xF1, 0x6A, 0x00, 0x68, ANY, ANY, ANY, ANY };
+    static const short point[] = { 0x56, 0x8B, 0xF1, 0x6A, 0x00, 0x68, ANY, ANY, ANY, ANY, 0x8D, 0x4E, 0x78, 0xE8 };  /* 0x5733C0 */
+    DWORD *slot = (DWORD *)SPELL_VT_SLOT, *pslot = slot + 1, old;
+    HMODULE self;
+
+    if (!unit_ground_patched) {
+        if (!readable(slot, 8) || *slot != CAN_TARGET_FN || !match(CAN_TARGET_FN, orig, 10) ||
+            !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                (LPCSTR)&patch_rules, &self) ||
+            !VirtualProtect(slot, 4, PAGE_READWRITE, &old))
+            return 0;
+        *slot = (DWORD)&unit_ground_thunk;
+        VirtualProtect(slot, 4, old, &old);
+        unit_ground_patched = 1;
+    }
+    if (!point_rule_patched) {
+        if (!readable(pslot, 4) || !is_code(*pslot) || !match(*pslot, point, 14) ||
+            !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                (LPCSTR)&patch_rules, &self) ||
+            !VirtualProtect(pslot, 4, PAGE_READWRITE, &old))
+            return 0;
+        g_can_point_fn = *pslot;
+        *pslot = (DWORD)&point_rule_thunk;
+        VirtualProtect(pslot, 4, old, &old);
+        point_rule_patched = 1;
+    }
+    return 1;
+}
+
+/* Engine.TargetRule(scene, maxHexes, flags) -> true; Engine.TargetRule(scene) clears it.
+   Engine.TargetRule() -> targets refused so far (for tests). */
+static int e_target_rule(lua_State *L)
+{
+    DWORD c;
+    lua_Number mx = 0, fl = 0;
+
+    if (lua_gettop(L) == 0) {
+        lua_pushnumber(L, (lua_Number)rule_refused);
+        return 1;
+    }
+    c = battle_ctrl(L, 1);
+    if (c == 0 || !patch_rules())
+        return 0;
+    if (lua_gettop(L) < 2) {
+        rule_on = 0;
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    arg_number(L, 2, &mx);
+    arg_number(L, 3, &fl);
+    rule_ctl = c;
+    rule_troop = *(DWORD *)(c + C_TROOP_RULE);
+    rule_spell = 0;
+    rule_max = mx > 0 ? (int)mx : 0;
+    rule_flags = (int)fl;
+    rule_on = rule_troop != 0;
+    lua_pushboolean(L, rule_on);
+    return 1;
+}
+
+/* ---------------------------------------------------------------- a twin arrow (engine 31)
+ * Why an archer never has two arrows in the air: the engine builds ONE Arrow object per shooting unit
+ * (0x512EC0: new 0x2DC bytes, Arrow constructor 0x42E440 from the unit's ranged clip, registered with
+ * the scene's draw list) and keeps it at unit +0x3D0; at the release frame of the shot (0x516B34) it calls
+ * 0x512940(unit), which launches that one arrow: arrow->0x42DEE0(target) (thiscall, ret 4; "in flight"
+ * flag +0x2C0) and arrow->0x42D9A0() for its flight time. A second shot of the same unit re-aims it.
+ * Twin arrow: the launch call goes through twin_launch; for a shooter registered with Engine.TwinArrow it
+ * launches a SECOND Arrow of that unit at the twin target, built once by the engine's own builder (the
+ * unit's own arrow is kept alive and put back) and cached for the battle. Arrows are reference counted
+ * (+4), Arrow vtable 0x608B5C.
+ * engine 34: the twin arrow can carry its damage (a number after its candidate in Engine.TwinArrow): at the
+ * launch the target gets it as pending damage (the spell path: factors, guards, ward and shield, as a mod's
+ * hit) and its reaction - PlayDefense 0x513360 (thiscall: from x, from z, delay in steps; it starts the
+ * defence or death animation so that its key frame, where the engine applies pending damage, falls `delay`
+ * steps later) - with the twin arrow's own flight time (0x42D9A0, steps). So both targets take their damage
+ * as their arrows land (until then the mod dealt it on its next look, a second or more later - user,
+ * 2026-12-17). The shooter's own target is hit the same way: 0x512940 stores that arrow's flight time at
+ * +0x3CC and the shooter's update (state 12) calls the target's reaction when the arrow's in-flight flag
+ * +0x2C0 clears. A target busy with another reaction (state +0x394 not 0) is left to the mod. */
+#define TWIN_SITE   0x516B34                /* call 0x512940 */
+#define TWIN_LAUNCH 0x512940
+#define TWIN_MAKE   0x512EC0
+#define ARROW_AIM   0x42DEE0
+#define ARROW_TIME  0x42D9A0                /* arrow -> its flight in unit steps (33.3 ms) */
+#define PLAY_DEFENSE 0x513360               /* unit->PlayDefense(from x, from z, delay steps), ret 0xC */
+#define ARROW_VT    0x608B5C
+#define U_ARROW     0x3D0
+#define U_STATE     0x394                   /* 0 = standing idle */
+#define TW_PENDING  0x3DC                   /* = U_PENDING (the shields' section) */
+typedef void (__attribute__((thiscall)) *unit0_fn)(void *unit);
+typedef void (__attribute__((thiscall)) *aim_fn)(void *arrow, DWORD target);
+typedef int (__attribute__((thiscall)) *arrow_time_fn)(void *arrow);
+typedef void (__attribute__((thiscall)) *defense_fn)(void *unit, float x, float z, int delay);
+void __cdecl shield_absorb_how(DWORD u, int spell);
+static DWORD twin_shooter = 0, twin_cand[8], twin_last = 0;
+static int twin_dmg[8];                     /* per candidate: the damage its arrow deals (0 = the mod deals it) */
+static int twin_dealt = -1;                 /* the last twin arrow's damage dealt here (-1 = left to the mod) */
+static int twin_ncand = 0, twin_patched = 0, twin_arrows = 0, twin_keep = 0;
+static DWORD tcache_unit[32], tcache_arrow[32];
+static int tcache_n = 0;
+
+static DWORD twin_arrow_of(DWORD unit)
+{
+    DWORD own, made;
+    int i;
+
+    for (i = 0; i < tcache_n; i++)
+        if (tcache_unit[i] == unit)
+            return tcache_arrow[i];
+    if (tcache_n >= 32 || !readable((void *)(unit + U_ARROW), 4))
+        return 0;
+    own = *(DWORD *)(unit + U_ARROW);
+    if (own == 0 || !readable((void *)own, 0x2DC) || *(DWORD *)own != ARROW_VT)
+        return 0;
+    *(int *)(own + 4) += 1;                  /* the builder releases the unit's arrow: keep it alive */
+    ((unit0_fn)TWIN_MAKE)((void *)unit);
+    made = *(DWORD *)(unit + U_ARROW);
+    if (made == own || made == 0 || !readable((void *)made, 0x2DC) || *(DWORD *)made != ARROW_VT) {
+        *(DWORD *)(unit + U_ARROW) = own;
+        return 0;
+    }
+    *(int *)(made + 4) += 1;                 /* ours now, for the battle */
+    *(DWORD *)(unit + U_ARROW) = own;        /* the archer keeps his own arrow */
+    tcache_unit[tcache_n] = unit;
+    tcache_arrow[tcache_n] = made;
+    tcache_n++;
+    return made;
+}
+
+/* the twin target for a shot of `shooter` at `aim`: the first candidate that is not the shot's own target and
+   still stands - the first twin_keep candidates (the player's own picks) as they come, the rest first from
+   ANOTHER troop than the target's (the shot may kill more of that troop), then any. 0 = none. */
+static int twin_choose_i(DWORD shooter, DWORD aim)
+{
+    DWORD mtroop, c;
+    int i, pass;
+
+    mtroop = valid_unit(aim) ? *(DWORD *)(aim + U_TROOP) : 0;
+    for (pass = 0; pass < 2; pass++)
+        for (i = 0; i < twin_ncand; i++) {
+            c = twin_cand[i];
+            if (c != aim && valid_unit(c) && *(int *)(c + U_HEALTH) > 0 && side_of(c) != side_of(shooter) &&
+                (pass == 1 || i < twin_keep || mtroop == 0 || *(DWORD *)(c + U_TROOP) != mtroop))
+                return i;
+        }
+    return -1;
+}
+
+static DWORD twin_choose(DWORD shooter, DWORD aim)
+{
+    int i = twin_choose_i(shooter, aim);
+
+    return i >= 0 ? twin_cand[i] : 0;
+}
+
+/* the twin arrow's damage on its target, landing with the arrow (engine 34) -> the damage after the
+   target's factors, ward and shield, or -1 when the target is busy (the mod deals it then) */
+static int twin_hit(DWORD shooter, DWORD t, DWORD arrow, int dmg)
+{
+    int hp, steps;
+    float sx, sz;
+
+    if (dmg <= 0 || !valid_unit(t) || *(int *)(t + U_STATE) != 0)
+        return -1;
+    hp = *(int *)(t + U_HEALTH);
+    if (hp <= 0)
+        return -1;
+    if (dmg > hp)
+        dmg = hp;
+    *(unsigned char *)(t + 0x3E0) = 0;              /* not a critical (what the setters write) */
+    *(int *)(t + TW_PENDING) = dmg;
+    shield_absorb_how(t, 1);                        /* as a spell hit: what ModAPI.Battle.Hit gets */
+    steps = ((arrow_time_fn)ARROW_TIME)((void *)arrow);
+    if (steps < 0) steps = 0;
+    if (steps > 300) steps = 300;
+    sx = *(float *)(shooter + 0x64);                /* the shooter's position: the target turns to it */
+    sz = *(float *)(shooter + 0x6C);
+    ((defense_fn)PLAY_DEFENSE)((void *)t, sx, sz, steps);
+    return *(int *)(t + TW_PENDING);
+}
+
+__attribute__((used)) void twin_launch(DWORD unit)
+{
+    DWORD t, arrow;
+    int k, dmg;
+
+    ((unit0_fn)TWIN_LAUNCH)((void *)unit);
+    if (twin_shooter == 0 || unit != twin_shooter)
+        return;
+    k = twin_choose_i(unit, *(DWORD *)(unit + 0x3C4));     /* unit +0x3C4 = the shot's own target */
+    t = k >= 0 ? twin_cand[k] : 0;
+    dmg = k >= 0 ? twin_dmg[k] : 0;
+    twin_shooter = 0;
+    twin_ncand = 0;
+    if (t == 0)
+        return;
+    arrow = twin_arrow_of(unit);
+    if (arrow == 0)
+        return;
+    ((aim_fn)ARROW_AIM)((void *)arrow, t);
+    twin_last = t;
+    twin_arrows++;
+    twin_dealt = twin_hit(unit, t, arrow, dmg);
+}
+
+void twin_thunk(void);
+__asm__(
+    ".text\n"
+    ".globl _twin_thunk\n"
+    "_twin_thunk:\n"
+    "    pushl %ecx\n"                    /* the unit */
+    "    call _twin_launch\n"
+    "    addl $4, %esp\n"
+    "    ret\n");
+
+static int patch_twin(void)
+{
+    static const short site[] = { 0x8B, 0xCE, 0xE8 };                              /* 0x516B32 */
+    static const short make[] = { 0x6A, 0xFF, 0x68, ANY, ANY, ANY, ANY, 0x64, 0xA1 }; /* 0x512EC0 */
+    static const short aim[] = { 0x83, 0xEC, 0x18, 0x53, 0x8B, 0xD9 };              /* 0x42DEE0 */
+    static const short fly[] = { 0x83, 0xEC, 0x0C, 0xD9, 0x81, 0x74, 0x02, 0x00, 0x00,
+                                 0xD8, 0xB1, 0x70, 0x02, 0x00, 0x00 };              /* 0x42D9A0 */
+    static const short def[] = { 0x83, 0xEC, 0x0C, 0x53, 0x56, 0x57, 0x8B, 0xF1, 0xE8 }; /* 0x513360 */
+    unsigned char *p = (unsigned char *)TWIN_SITE;
+    DWORD old;
+    HMODULE self;
+
+    if (twin_patched)
+        return 1;
+    if (S.ctl_state != 0x098 || !match(TWIN_SITE - 2, site, 3) || !calls(TWIN_SITE, TWIN_LAUNCH) ||
+        !match(TWIN_MAKE, make, 9) || !match(ARROW_AIM, aim, 6) || !match(ARROW_TIME, fly, 15) ||
+        !match(PLAY_DEFENSE, def, 9) ||
+        !readable((void *)ARROW_VT, 4) ||
+        !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_twin, &self) ||
+        !VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
+        return 0;
+    *(LONG *)(p + 1) = (LONG)((unsigned char *)&twin_thunk - (p + 5));
+    VirtualProtect(p, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, 5);
+    twin_patched = 1;
+    return 1;
+}
+
+/* Engine.TwinArrow(shooter[, keep], t1[, d1], t2[, d2], ...) -> true: the shooter's next released arrow comes
+   with a second real arrow at the first of t1..t8 that is not that shot's own target (and still stands - an
+   enemy of it): the first `keep` candidates (the player's own picks) in their order, then a unit of another
+   troop than the target's before one of the target's own troop (engine 32 - the shot may kill more of that
+   troop). A number after a candidate (engine 34) = the damage its arrow deals as it lands (see twin_hit);
+   without one the arrow is only the arrow and the mod deals the damage.
+   Engine.TwinArrow(false): a new battle (forget the cached arrows). Engine.TwinArrow() -> twin arrows
+   launched so far, the last one's target, and the damage the engine gave that arrow (nothing when it was
+   left to the mod). */
+static int e_twin_arrow(lua_State *L)
+{
+    DWORD a;
+    int i, n = lua_gettop(L);
+
+    if (n == 0) {
+        lua_pushnumber(L, (lua_Number)twin_arrows);
+        if (twin_last == 0)
+            return 1;
+        push_handle(L, twin_last);
+        if (twin_dealt < 0)
+            return 2;
+        lua_pushnumber(L, (lua_Number)twin_dealt);
+        return 3;
+    }
+    if (lua_type(L, 1) == 1) {               /* LUA_TBOOLEAN: a new battle */
+        tcache_n = 0;
+        twin_shooter = 0;
+        twin_ncand = 0;
+        twin_last = 0;
+        twin_dealt = -1;
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    a = arg_handle(L, 1);
+    if (!valid_unit(a) || !patch_twin())
+        return 0;
+    twin_ncand = 0;
+    twin_keep = 0;
+    i = 2;
+    if (n >= 2 && lua_type(L, 2) == LUA_TNUMBER) {     /* how many leading candidates the player picked */
+        lua_Number k = 0;
+        arg_number(L, 2, &k);
+        twin_keep = k > 0 ? (int)k : 0;
+        i = 3;
+    }
+    for (; i <= n && twin_ncand < 8; i++) {
+        DWORD t;
+        if (lua_type(L, i) == LUA_TNUMBER)   /* a damage whose candidate was not a unit */
+            continue;
+        t = arg_handle(L, i);
+        if (!valid_unit(t))
+            continue;
+        twin_cand[twin_ncand] = t;
+        twin_dmg[twin_ncand] = 0;
+        if (i < n && lua_type(L, i + 1) == LUA_TNUMBER) {
+            lua_Number d = lua_tonumber(L, i + 1);
+            twin_dmg[twin_ncand] = d > 0 && d < 10000000 ? (int)d : 0;
+            i++;
+        }
+        twin_ncand++;
+    }
+    twin_shooter = twin_ncand > 0 ? a : 0;
+    lua_pushboolean(L, twin_shooter != 0);
+    return 1;
+}
+
+/* Engine.TwinPick(aim) -> the unit the registered twin arrow would fly at if the shot hit `aim` (the same choice
+   twin_launch makes, twin_choose), or nothing when no twin arrow is registered or no candidate fits (engine 33:
+   a mod can show the second arrow's damage before the click) */
+static int e_twin_pick(lua_State *L)
+{
+    DWORD t;
+
+    if (twin_shooter == 0 || !valid_unit(twin_shooter))
+        return 0;
+    t = twin_choose(twin_shooter, arg_handle(L, 1));
+    if (t == 0)
+        return 0;
+    push_handle(L, t);
+    return 1;
+}
+
+/* Engine.HoveredUnit(scene) -> the unit under the battle cursor (controller +0x268, the cursor's own
+   pick: the unit whose card or health bar the player sees), or nothing (engine 29) */
+static int e_hovered_unit(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1), u;
+
+    if (c == 0 || S.ctl_state != 0x098)
+        return 0;
+    u = *(DWORD *)(c + 0x268);
+    if (u == 0 || !valid_unit(u))
+        return 0;
+    push_handle(L, u);
+    return 1;
+}
+
+/* Engine.UnitState(u) -> its state (+0x394: 0 = standing idle, others = walking, attacking, reacting...)
+   and its pending damage (+0x3DC, applied when its reaction plays). A hit given to a unit that is not
+   idle (still playing a reaction) is taken but its reaction never plays: the damage stays pending
+   (engine 29) */
+static int e_unit_state(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+
+    if (!valid_unit(u))
+        return 0;
+    lua_pushnumber(L, (lua_Number)*(int *)(u + 0x394));
+    lua_pushnumber(L, (lua_Number)*(int *)(u + 0x3DC));
+    return 2;
+}
+
+/* Engine.HexSteps(a, b) -> hex steps between hexes a and b on the battle grid (engine 29) */
+static int e_hex_steps(lua_State *L)
+{
+    lua_Number a, b;
+
+    if (!arg_number(L, 1, &a) || !arg_number(L, 2, &b))
+        return 0;
+    lua_pushnumber(L, (lua_Number)hex_steps((int)a, (int)b));
+    return 1;
+}
+
+/* Engine.MayShoot(scene) -> the acting troop shoots, may shoot now (no enemy next to it), a spell is armed
+   (engine 34: a click casts it, no shot) */
+static int e_may_shoot(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1), troop;
+
+    if (c == 0 || S.ctl_state != 0x098)
+        return 0;
+    troop = *(DWORD *)(c + C_TROOP_RULE);
+    if (troop == 0 || !readable((void *)troop, 0x4C))
+        return 0;
+    lua_pushboolean(L, *(unsigned char *)(troop + 0x48) != 0);
+    lua_pushboolean(L, *(unsigned char *)(c + 0x1C8) != 0);
+    /* engine 34: a spell is armed (a click casts it). The spell mode flag +0x158 (set with the spell object at
+       0x509E44, cleared at a cast 0x50F5CB / a cancel 0x5084A1) - not +0x1C0, which a cancel deletes but
+       leaves set (so it is not 0 on a turn with no spell armed). */
+    lua_pushboolean(L, *(unsigned char *)(c + 0x158) != 0);
+    return 3;
+}
 
 /* Engine.GroundSpellsOnUnits() -> 1 when installed (once per process; the DLL is pinned) */
 static int e_ground_spells_on_units(lua_State *L)
 {
-    static const short orig[] = { 0x56, 0x8B, 0xF1, 0x6A, 0x00, 0x68, 0x60, 0xD3, 0x61, 0x00 };
+    static const short orig[] = { 0x56, 0x8B, 0xF1, 0x6A, 0x00, 0x68, ANY, ANY, ANY, ANY };
     DWORD *slot = (DWORD *)SPELL_VT_SLOT, old;
     HMODULE self;
 
     if (!unit_ground_patched && readable(slot, 4) && *slot == CAN_TARGET_FN &&
-        match(CAN_TARGET_FN, orig, 10) && match(0x51017C, (const short[]){ 0x8D, 0xAE, 0xA8 }, 3) &&
+        match(CAN_TARGET_FN, orig, 10) && match(S.ctrl_cursor, (const short[]){ 0x8D, 0xAE }, 2) && refers(S.ctrl_cursor, 2, S.ctl_cursor_z) &&
         GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                            (LPCSTR)&e_ground_spells_on_units, &self) &&
         VirtualProtect(slot, 4, PAGE_READWRITE, &old)) {
@@ -1172,15 +2121,16 @@ static int e_ground_spells_on_units(lua_State *L)
    GroundSpellsOnUnits the hovered unit's position. */
 static int e_ground_spell_point(lua_State *L)
 {
-    static const short armed[] = { 0x8B, 0x8E, 0xC0, 0x01, 0x00, 0x00 };          /* 0x5104CE */
+    static const short armed[] = { 0x8B, 0x8E, ANY, ANY, ANY, ANY };          /* 0x5104CE */
     static const short type4[] = { 0x83, 0x7E, 0x64, 0x04 };                      /* 0x5733D6 */
     static const short store[] = { 0x89, 0x4E, 0x6C };                            /* 0x5733E2 */
     DWORD c = battle_ctrl(L, 1), sp;
 
-    if (c == 0 || !match(0x5104CE, armed, 6) || !match(0x5733D6, type4, 4) || !match(0x5733E2, store, 3))
+    if (c == 0 || !match(S.spell_armed, armed, 6) || !refers(S.spell_armed, 2, S.ctl_armed) || !match(S.spell_type4, type4, 4) ||
+        !match(S.spell_store, store, 3))
         return 0;
-    sp = *(DWORD *)(c + 0x1C0);
-    if (sp == 0 || !readable((void *)sp, 0x7C) || *(DWORD *)sp != 0x61D37C || *(int *)(sp + 0x64) != 4)
+    sp = *(DWORD *)(c + S.ctl_armed);
+    if (sp == 0 || !readable((void *)sp, 0x7C) || *(DWORD *)sp != S.spell_vt || *(int *)(sp + 0x64) != 4)
         return 0;
     lua_pushnumber(L, *(float *)(sp + 0x6C));
     lua_pushnumber(L, *(float *)(sp + 0x74));
@@ -1195,13 +2145,13 @@ static int e_ground_spell_point(lua_State *L)
    0x514650) picks the nearest FREE hex when the destination is taken, so a swap uses this one:
    B onto A's hex first (A's hex now names B, so moving A does not empty it), then A onto B's. */
 typedef void (__attribute__((thiscall)) *place_fn)(void *unit, int hex);
-#define PLACE_AT_HEX 0x511B30
+#define PLACE_AT_HEX S.place_at_hex
 #define U_HEX        0x2BC
 
 /* Engine.SwapUnits(a, b) -> true when the two units have traded hexes */
 static int e_swap_units(lua_State *L)
 {
-    static const short place[] = { 0xA1, 0xC8, 0xA8, 0x6C, 0x00, 0x56, 0x8B, 0xB1, 0xBC, 0x02, 0x00, 0x00,
+    static const short place[] = { 0xA1, ANY, ANY, ANY, ANY, 0x56, 0x8B, 0xB1, 0xBC, 0x02, 0x00, 0x00,
                                    0xC1, 0xE6, 0x04, 0x33, 0xD2, 0x39, 0x4C, 0x06, 0x0C };
     static const short occupy[] = { 0x89, 0x48, 0x0C };                           /* 0x511B84 */
     DWORD a = arg_handle(L, 1), b = arg_handle(L, 2);
@@ -1210,7 +2160,8 @@ static int e_swap_units(lua_State *L)
     int n = grid_count(&t), ha, hb;
 
     if (n == 0 || a == b || !valid_unit(a) || !valid_unit(b) ||
-        !match(PLACE_AT_HEX, place, 21) || !match(0x511B84, occupy, 3))
+        !match(PLACE_AT_HEX, place, 21) || !refers(PLACE_AT_HEX, 1, S.grid_table) ||
+        !match(S.place_occupy, occupy, 3))
         return 0;
     ha = *(int *)(a + U_HEX);
     hb = *(int *)(b + U_HEX);
@@ -1224,9 +2175,9 @@ static int e_swap_units(lua_State *L)
     return 1;
 }
 
-#define DEFEAT_SITE 0x50BA2D
-#define DEFEAT_FN   0x519990
-#define WON_FN      0x51CEB0
+#define DEFEAT_SITE S.defeat_site
+#define DEFEAT_FN   S.defeat_fn
+#define WON_FN      S.won_fn
 
 int engine_losable = 0;               /* armed: the next hero death ends the battle as won */
 int engine_lost = 0;                  /* the last armed battle ended through the thunk */
@@ -1242,19 +2193,19 @@ __asm__(
     "    cmpl $2, 0x110(%ecx)\n"
     "    jl 2f\n"
     "    ret $4\n"                        /* already over: drop the call (and its argument) */
-    "2:  movl $0x519990, %eax\n"          /* otherwise Defeat as before */
-    "    jmp *%eax\n"
+    "2:  jmp *_g_defeat_fn\n"             /* otherwise Defeat as before */
     "1:  movl $0, _engine_losable\n"
     "    movl $1, _engine_lost\n"
     "    popl %eax\n"                     /* return address */
     "    addl $4, %esp\n"                 /* Defeat's one argument (the picture name) */
-    "    leal 0x188(%esi), %edx\n"
+    "    movl _g_won_arg_b, %edx\n"         /* esi + controller offsets (per game) */
+    "    addl %esi, %edx\n"
     "    pushl %edx\n"
-    "    leal 0x160(%esi), %edx\n"
+    "    movl _g_won_arg_a, %edx\n"
+    "    addl %esi, %edx\n"
     "    pushl %edx\n"
     "    pushl %eax\n"
-    "    movl $0x51CEB0, %eax\n"          /* EndBattleWon pops both arguments */
-    "    jmp *%eax\n");
+    "    jmp *_g_won_fn\n");               /* EndBattleWon pops both arguments */
 
 static int defeat_patched = 0;
 
@@ -1270,7 +2221,7 @@ static int patch_defeat(void)
     if (!readable(site, 5) || site[0] != 0xE8 ||
         (DWORD)(site + 5) + *(LONG *)(site + 1) != DEFEAT_FN)
         return 0;
-    if (!readable((void *)WON_FN, 2) || ((unsigned char *)WON_FN)[0] != 0x6A || ((unsigned char *)WON_FN)[1] != 0xFF)
+    if (WON_FN == 0 || g_won_arg_a == 0 || g_won_arg_b == 0 || !readable((void *)WON_FN, 2) || ((unsigned char *)WON_FN)[0] != 0x6A || ((unsigned char *)WON_FN)[1] != 0xFF)
         return 0;
     /* the patched call must never point into an unloaded DLL (Lua unloads C libraries
        when the game replaces its state) */
@@ -1336,8 +2287,8 @@ static int e_losable_done(lua_State *L)
  * shield takes what it can, so the animation, the number and the health lost all agree.
  * Healing (negative pending) is left alone. A pending hit replaced by a later one has still used
  * the shield (rare). */
-#define PENDING_SET_A 0x511E34          /* ret 8 + int3 padding at the end of 0x511E10 */
-#define PENDING_SET_B 0x512A8E          /* pop edi/esi, xor eax, pop ebx, ret 4 of 0x512A10 */
+#define PENDING_SET_A S.pending_set_a          /* ret 8 + int3 padding at the end of 0x511E10 */
+#define PENDING_SET_B S.pending_set_b          /* pop edi/esi, xor eax, pop ebx, ret 4 of 0x512A10 */
 #define U_PENDING    0x3DC
 #define MAX_SHIELDS  128
 
@@ -1346,7 +2297,8 @@ static int e_losable_done(lua_State *L)
    the Lua SetSubHealth path (spells, ModAPI.Battle.Hit) - the engine's own blows never go there. */
 /* engine 16: a spell ward per unit (the Amulet of Warding): a spell hit, after every factor, is cut by
    ward_pct of it but by at least ward_min points (never below 0) - a factor alone cannot promise a minimum. */
-static struct { DWORD unit; int amount; float factor, guard, spell_guard, ward_pct; int ward_min; } shields[MAX_SHIELDS];   /* factors 0 = 1 */
+static struct { DWORD unit; int amount; float factor, guard, spell_guard, ward_pct; int ward_min;
+                int shown; } shields[MAX_SHIELDS];   /* factors 0 = 1; shown = the preview the pass last wrote (engine 34) */
 static int shield_absorbed = 0;                  /* absorbed since Engine.ShieldAbsorbed() */
 static int shield_patched = 0;
 
@@ -1414,6 +2366,7 @@ static int shield_slot(DWORD u)
         shields[free_slot].spell_guard = 0;
         shields[free_slot].ward_pct = 0;
         shields[free_slot].ward_min = 0;
+        shields[free_slot].shown = 0;
     }
     return free_slot;
 }
@@ -1662,12 +2615,12 @@ static int e_shield_absorbed(lua_State *L)
    QnTurn countdown, no Delete. Poison, Hermes, Armor ... share the lasting factory 0x574FF0.
    The registry is [0x6CA52C], made on demand by 0x4C73E0 (no arguments, returns it) and freed
    when the battle ends (0x50ABAC), so an added prefix has to be added in every battle. */
-#define REG_PTR      0x6CA52C
-#define REG_GET      0x4C73E0
-#define REG_VTABLE   0x61D724
-#define MAP_INDEX    0x5542E0
-#define REG_CTOR_LO  0x5754F0
-#define REG_CTOR_HI  0x575A10
+#define REG_PTR      S.reg_ptr
+#define REG_GET      S.reg_get
+#define REG_VTABLE   S.reg_vtable
+#define MAP_INDEX    S.map_index
+#define REG_CTOR_LO  S.reg_ctor_lo
+#define REG_CTOR_HI  S.reg_ctor_hi
 
 typedef struct {                /* MSVC 8 std::string (as in resources.c) */
     DWORD alval;
@@ -1684,7 +2637,7 @@ static DWORD class_factory(const char *like)
 {
     DWORD a, b;
 
-    if (!readable((void *)REG_CTOR_LO, REG_CTOR_HI - REG_CTOR_LO))
+    if (REG_CTOR_LO == 0 || REG_CTOR_HI <= REG_CTOR_LO || !readable((void *)REG_CTOR_LO, REG_CTOR_HI - REG_CTOR_LO))
         return 0;
     for (a = REG_CTOR_LO; a + 0x40 < REG_CTOR_HI; a++) {
         const unsigned char *p = (const unsigned char *)a;
@@ -1718,7 +2671,7 @@ static DWORD class_factory(const char *like)
 static int e_spell_class(lua_State *L)
 {
     static const short getter[] = { 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x6A, 0xFF, 0x68, ANY, ANY, ANY, ANY,
-                                    0x50, 0x64, 0x89, 0x25, 0x00, 0x00, 0x00, 0x00, 0xA1, 0x2C, 0xA5, 0x6C, 0x00 };
+                                    0x50, 0x64, 0x89, 0x25, 0x00, 0x00, 0x00, 0x00, 0xA1, ANY, ANY, ANY, ANY };
     static const short index[] = { 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x6A, 0xFF, 0x68, ANY, ANY, ANY, ANY,
                                    0x50, 0x64, 0x89, 0x25, 0x00, 0x00, 0x00, 0x00, 0x83, 0xEC, 0x28 };
     const char *name = lua_tolstring(L, 1, NULL), *like = lua_tolstring(L, 2, NULL);
@@ -1726,7 +2679,7 @@ static int e_spell_class(lua_State *L)
     MsString key;
 
     if (name == NULL || like == NULL || strlen(name) < 5 || strlen(like) < 5 ||
-        !match(REG_GET, getter, sizeof(getter) / sizeof(getter[0])) ||
+        !match(REG_GET, getter, sizeof(getter) / sizeof(getter[0])) || !refers(REG_GET, 22, REG_PTR) ||
         !match(MAP_INDEX, index, sizeof(index) / sizeof(index[0])))
         return 0;
     factory = class_factory(like);
@@ -1757,8 +2710,8 @@ static int e_spell_class(lua_State *L)
  * Starting an action (0x4CAFE0) plays the queued clip, THEN picks the next one from the list -
  * so queueing a clip changes exactly the next start. GetCritKeyCast (0x513640) reads the key
  * frame of the playing action's queued clip. */
-#define LIST_VTABLE  0x611CE8
-#define CLIP_VTABLE  0x60863C
+#define LIST_VTABLE  S.list_vtable
+#define CLIP_VTABLE  S.clip_vtable
 #define U_CLIP_NOW   0x220
 
 static const struct { const char *name; DWORD off; } ACTIONS[] = {
@@ -1768,15 +2721,16 @@ static const struct { const char *name; DWORD off; } ACTIONS[] = {
 
 static int clips_code_ok(void)
 {
-    static const short ctor[] = { 0xC7, 0x06, 0xE8, 0x1C, 0x61, 0x00 };                 /* 0x4CB9BB */
+    static const short ctor[] = { 0xC7, 0x06, ANY, ANY, ANY, ANY };                     /* list_ctor */
     static const short play[] = { 0x53, 0x56, 0x8B, 0xF1, 0x8B, 0x46, 0x08, 0x8B, 0x4E, 0x0C }; /* 0x4CAFE0 */
     static const short key[] = { 0x8B, 0x81, 0x24, 0x02, 0x00, 0x00, 0x8B, 0x48, 0x0C }; /* 0x513658 */
-    static const short clip[] = { 0xC7, 0x06, 0x3C, 0x86, 0x60, 0x00 };                 /* 0x42B2FE */
+    static const short clip[] = { 0xC7, 0x06, ANY, ANY, ANY, ANY };                     /* clip_ctor */
     static int ok = -1;
 
     if (ok < 0)
-        ok = match(0x4CB9BB, ctor, 6) && match(0x4CAFE0, play, 10) && match(0x513658, key, 9) &&
-             match(0x42B2FE, clip, 6);
+        ok = match(S.list_ctor, ctor, 6) && refers(S.list_ctor, 2, LIST_VTABLE) &&
+             match(S.action_play, play, 10) && match(S.crit_key, key, 9) &&
+             match(S.clip_ctor, clip, 6) && refers(S.clip_ctor, 2, CLIP_VTABLE);
     return ok;
 }
 
@@ -1866,6 +2820,1254 @@ static int e_queue_clip(lua_State *L)
     return 1;
 }
 
+/* --- turn order: enemies win speed ties (engine 18) ---------------------------------------
+ * The battle orders its troops with the comparator 0x5087A0 (thiscall: ecx = a pointer to troop
+ * A, the argument = troop B; true = A acts first): the troops' Speed (read from their Lua
+ * BattleParams as whole numbers), and on equal speed the larger number at troop +0xA0 (their place
+ * in the battle layout - player and enemy places interleave). Engine.EnemyFirstTies(1) makes a
+ * tie between troops of DIFFERENT sides (troop +0x94: 0 player, 1 enemy) go to the enemy; ties
+ * within one side keep the layout rule. The jump replaces "mov ebp, [ebp+0xA0]" at 0x508876 (the
+ * equal-speed branch): esi = &troop A, ebp = troop B there. 0x508886 = return true, 0x50888C =
+ * return false, 0x50887C = the original compare of the two layout numbers. */
+#define TIE_SITE S.tie_site
+int engine_enemy_first = 0;
+void tie_thunk(void);
+__asm__(
+    ".text\n"
+    ".globl _tie_thunk\n"
+    "_tie_thunk:\n"
+    "    cmpl $0, _engine_enemy_first\n"
+    "    je 1f\n"
+    "    movl (%esi), %eax\n"             /* troop A */
+    "    movl 0x94(%eax), %eax\n"         /* A's side */
+    "    cmpl 0x94(%ebp), %eax\n"
+    "    je 1f\n"                         /* same side: the layout decides */
+    "    cmpl $1, %eax\n"
+    "    jne 2f\n"
+    "    jmp *_g_tie_true\n"               /* A is the enemy: A first */
+    "2:  jmp *_g_tie_false\n"              /* B is the enemy: B first */
+    "1:  movl 0xA0(%ebp), %ebp\n"         /* the instruction the jump replaced */
+    "    jmp *_g_tie_cmp\n");
+
+static int tie_patched = 0;
+
+static int patch_ties(void)
+{
+    static const unsigned char want[22] = { 0x8B, 0xAD, 0xA0, 0x00, 0x00, 0x00, 0x8B, 0x06, 0x3B, 0xA8,
+        0xA0, 0x00, 0x00, 0x00, 0x7D, 0x06, 0x8D, 0x4C, 0x24, 0x10, 0xEB, 0x91 };
+    unsigned char *site = (unsigned char *)TIE_SITE;
+    HMODULE self;
+
+    if (tie_patched)
+        return 1;
+    if (g_tie_true == 0 || g_tie_false == 0 || g_tie_cmp == 0 ||
+        !readable(site, sizeof want) || memcmp(site, want, sizeof want) != 0)
+        return 0;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_ties, &self))
+        return 0;
+    if (!write_jump(site, (void *)&tie_thunk, 6))
+        return 0;
+    tie_patched = 1;
+    return 1;
+}
+
+/* Engine.EnemyFirstTies(1 | 0) -> true when set (installs the patch the first time); nothing when
+   the code at the patch site is not this build's. Off by default; it stays as set for the whole
+   process (the DLL is pinned), so a mod sets it again at every battle start. */
+static int e_enemy_first_ties(lua_State *L)
+{
+    lua_Number on = 0;
+
+    if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER)
+        on = lua_tonumber(L, 1);
+    if (on == 0) {
+        engine_enemy_first = 0;
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (!patch_ties())
+        return 0;
+    engine_enemy_first = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* ---------------------------------------------------------------- the game menu in enemy turns (engine 23)
+ * Esc opens the battle's game menu only on the player's turn: the controller update 0x5111E0
+ * switches on its state (+0x98) and only state 0 (the player's input) runs the key handler
+ * 0x50EEF0, where key 1 (Esc) calls 0x519CE0 on the battle screen (controller +0x48). Enemy turns
+ * live in the waiting states 1-10 (an attack or move animation playing, a troop walking), so Esc
+ * did nothing there until the player's turn came - many seconds with several slow enemy troops.
+ * 0x519CE0 makes the GameMenu scene and sets the screen state (+0x110) to 4; while it is 4 the
+ * screen's update hands the frame to the menu and the battle stands still, and closing the menu
+ * sets it back to 0 - so the battle simply resumes where it stopped. Load and Exit go through the
+ * game's own battle teardown, as from the player's turn.
+ * The jump replaces "mov eax, [esi + state]" at 0x5112C4 (the switch): in states 1-10, unless the
+ * victory or defeat screen is up (screen state 3 / 2), an Esc press in this frame's key events (the input object at
+ * controller +0x6C: +0x660 = 2-byte events {key, down}, +0x664 = their count) opens the menu.
+ * Sequel: the input object is at +0x70; the rest is the same. */
+int engine_turn_menu = 0;
+int engine_shot_pending = 0;       /* a shot queued with Engine.CommitShot (run by shot_check) */
+__attribute__((used)) void shot_check(DWORD c);
+static int menus_opened = 0;       /* menus opened in enemy turns (for tests) */
+typedef void (__attribute__((thiscall)) *menu_open_fn)(void *screen);
+
+__attribute__((used)) void menu_check(DWORD c)
+{
+    DWORD state, screen, input, n, i;
+    const unsigned char *ev;
+
+    if (!readable((void *)c, S.ctl_size))
+        return;
+    state = *(DWORD *)(c + S.ctl_state);
+    if (state < 1 || state > 10)
+        return;
+    screen = *(DWORD *)(c + S.ctl_screen);
+    input = *(DWORD *)(c + S.ctl_input);
+    /* the screen's state: 2 / 3 = the defeat / victory screen is up - no menu then. (4 = a menu was
+       open: the game leaves it at 4 after Continue and the battle runs on; while a menu IS open the
+       controller update does not run at all, so this code cannot open a second one) */
+    if (!readable((void *)(screen + 0x110), 4) || *(DWORD *)(screen + 0x110) == 2 ||
+        *(DWORD *)(screen + 0x110) == 3 || !readable((void *)(input + 0x660), 8))
+        return;
+    ev = *(const unsigned char **)(input + 0x660);
+    n = *(DWORD *)(input + 0x664);
+    if (n == 0 || n > 256 || !readable((void *)ev, n * 2))
+        return;
+    for (i = 0; i < n; i++)
+        if (ev[i * 2] == 1 && ev[i * 2 + 1] == 1) {
+            ((menu_open_fn)S.menu_fn)((void *)screen);
+            menus_opened++;
+            return;
+        }
+}
+
+void menu_thunk(void);
+__asm__(
+    ".text\n"
+    ".globl _menu_thunk\n"
+    "_menu_thunk:\n"
+    "    cmpl $0, _engine_turn_menu\n"
+    "    je 1f\n"
+    "    pushal\n"
+    "    pushl %esi\n"                    /* the controller */
+    "    call _menu_check\n"
+    "    addl $4, %esp\n"
+    "    popal\n"
+    "1:  cmpl $0, _engine_shot_pending\n"
+    "    je 2f\n"
+    "    pushal\n"
+    "    pushl %esi\n"                    /* the controller */
+    "    call _shot_check\n"
+    "    addl $4, %esp\n"
+    "    popal\n"
+    "2:  movl _g_ctl_state, %eax\n"       /* the instruction the jump replaced */
+    "    movl (%esi,%eax), %eax\n"
+    "    jmp *_g_menu_back\n");
+
+static int menu_patched = 0;
+
+static int patch_turn_menu(void)
+{
+    static const short sw[] = { 0x8B, 0x86, ANY, ANY, ANY, ANY, 0x83, 0xF8, 0x0D, 0x0F, 0x87 };
+    static const short open[] = { 0x6A, 0xFF, 0x68, ANY, ANY, ANY, 0x00, 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00 };
+    static const short four[] = { 0xC7, 0x86, 0x10, 0x01, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00 };
+    static const short in[] = { 0x8B, 0x46, ANY, 0x8B, 0xA8, 0x60, 0x06, 0x00, 0x00 };
+    HMODULE self;
+
+    if (menu_patched)
+        return 1;
+    if (S.menu_site == 0 || S.menu_fn == 0 || S.menu_input_code == 0 || g_menu_back == 0 ||
+        !match(S.menu_site, sw, 11) || !refers(S.menu_site, 2, S.ctl_state) ||
+        !match(S.menu_fn, open, 13) || !match(S.menu_fn + 0xB2, four, 10) ||
+        !match(S.menu_input_code, in, 9) || *(const unsigned char *)(S.menu_input_code + 2) != S.ctl_input)
+        return 0;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_turn_menu, &self))
+        return 0;
+    if (!write_jump((unsigned char *)S.menu_site, (void *)&menu_thunk, 6))
+        return 0;
+    menu_patched = 1;
+    return 1;
+}
+
+/* ---------------------------------------------------------------- damage previews that hold (engine 34)
+ * Every frame of the player's input (controller state 0) the controller update calls the scene's Lua Update
+ * (0x51171D, the function the battle found when it began) and THEN the key handler 0x50EEF0 (0x511736),
+ * which first clears the bars and previews of the troop the cursor was on last frame (0x51DA60: +0x3BC and
+ * +0x1E4 of each of its units = 0) and then draws the hovered troop's again. So a preview a mod writes from
+ * Lua on a unit of the hovered troop never reaches the screen (a Twin Shot mark on a unit of the troop the
+ * player points at lost its bar - user, 2026-12-17). The call at 0x511736 now goes through keys_thunk, which
+ * runs the key handler and then previews_after:
+ *   - pins: units a mod wants to show with a fixed preview (Engine.PinPreviews), written after the engine's
+ *     own drawing - except on the hovered unit, whose preview is the engine's (the shot or spell at it);
+ *   - shields: an enemy unit with a shield shows only what gets past it (preview - shield, at least 0) - the
+ *     game's previews, the spells' and the mods' alike (Stone's 1,000,000 showed a lethal bar - user,
+ *     2026-12-17). A preview the pass wrote is not cut again until something else writes a new one. */
+#define C_HOVER_UNIT 0x268
+#define KEYS_SITE    0x511736                /* call 0x50EEF0 in the controller update's state 0 */
+#define KEYS_FN      0x50EEF0
+#define U_PREVIEW    0x1E4
+#define MAX_PINS     16
+DWORD g_keys_fn = 0;
+static DWORD pin_unit[MAX_PINS];
+static int pin_amount[MAX_PINS], pin_n = 0, keys_patched = 0;
+static long previews_frames = 0, previews_cut = 0;
+
+__attribute__((used)) void previews_after(DWORD c)
+{
+    DWORD hov = 0, u;
+    int i, hp, p;
+
+    previews_frames++;
+    if (readable((void *)(c + C_HOVER_UNIT), 4))
+        hov = *(DWORD *)(c + C_HOVER_UNIT);
+    for (i = 0; i < pin_n; i++) {
+        u = pin_unit[i];
+        if (u == hov || side_of(u) != 1)
+            continue;
+        hp = *(int *)(u + U_HEALTH);
+        if (hp <= 0)
+            continue;
+        *(unsigned char *)(u + U_BAR_SHOWN) = 1;
+        *(int *)(u + U_PREVIEW) = pin_amount[i] > hp ? hp : pin_amount[i];
+    }
+    for (i = 0; i < MAX_SHIELDS; i++) {
+        u = shields[i].unit;
+        if (u == 0 || shields[i].amount <= 0 || side_of(u) != 1 || *(unsigned char *)(u + U_BAR_SHOWN) == 0)
+            continue;
+        p = *(int *)(u + U_PREVIEW);
+        if (p <= 0 || p == shields[i].shown)
+            continue;
+        p = p > shields[i].amount ? p - shields[i].amount : 0;
+        *(int *)(u + U_PREVIEW) = p;
+        shields[i].shown = p;
+        previews_cut++;
+    }
+}
+
+void keys_thunk(void);
+__asm__(
+    ".text\n"
+    ".globl _keys_thunk\n"
+    "_keys_thunk:\n"
+    "    pushl %ecx\n"                    /* the controller (the key handler takes no stack arguments) */
+    "    movl _g_keys_fn, %eax\n"
+    "    call *%eax\n"
+    "    popl %ecx\n"
+    "    pushal\n"
+    "    pushl %ecx\n"
+    "    call _previews_after\n"
+    "    addl $4, %esp\n"
+    "    popal\n"
+    "    ret\n");
+
+static int patch_keys(void)
+{
+    static const short site[] = { 0x8B, 0xCE, 0xE8 };                                     /* 0x511734 */
+    static const short fn[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x6A, 0xFF, 0x68 };   /* 0x50EEF0 */
+    static const short clr[] = { 0x8B, 0x8E, 0x10, 0x02, 0x00, 0x00, 0x3B, 0xCB, 0x74, 0x0B,
+                                 0xE8 };                                                  /* 0x50EF50 */
+    unsigned char *p = (unsigned char *)KEYS_SITE;
+    DWORD old;
+    HMODULE self;
+
+    if (keys_patched)
+        return 1;
+    if (S.ctl_state != 0x098 || !match(KEYS_SITE - 2, site, 3) || !calls(KEYS_SITE, KEYS_FN) ||
+        !match(KEYS_FN, fn, 9) || !match(0x50EF50, clr, 11) || !calls(0x50EF5A, 0x51DA60) ||
+        !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_keys, &self) ||
+        !VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
+        return 0;
+    g_keys_fn = KEYS_FN;
+    *(LONG *)(p + 1) = (LONG)((unsigned char *)&keys_thunk - (p + 5));
+    VirtualProtect(p, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, 5);
+    keys_patched = 1;
+    return 1;
+}
+
+/* Engine.PinPreviews(u1, n1, u2, n2, ...) -> true: these enemy units show their health bars with these
+   previews every frame of the player's input, drawn after the engine's own (installs the hook the first
+   time; also turns the shield pass on). Engine.PinPreviews() -> true: no pins (the shield pass stays).
+   Nothing when the code is not this game's. Engine.PinPreviews(false) -> frames passed, previews cut by
+   shields (for tests). */
+static int e_pin_previews(lua_State *L)
+{
+    int i, n = lua_gettop(L);
+
+    if (n >= 1 && lua_type(L, 1) == 1) {     /* LUA_TBOOLEAN: the counters */
+        lua_pushnumber(L, (lua_Number)previews_frames);
+        lua_pushnumber(L, (lua_Number)previews_cut);
+        return 2;
+    }
+    if (!patch_keys())
+        return 0;
+    pin_n = 0;
+    for (i = 1; i + 1 <= n && pin_n < MAX_PINS; i += 2) {
+        DWORD u;
+        lua_Number a;
+        if (lua_type(L, i) == LUA_TNUMBER || !arg_number(L, i + 1, &a))
+            continue;
+        u = arg_handle(L, i);
+        if (side_of(u) < 0)
+            continue;
+        pin_unit[pin_n] = u;
+        pin_amount[pin_n] = a > 0 && a < 10000000 ? (int)a : 0;
+        pin_n++;
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Engine.EnemyTurnMenu(1 | 0) -> true, menus opened in enemy turns so far (installs the patch the first
+   time); nothing when the code at the patch site is not this game's. It stays as set for the whole
+   process (pinned DLL). */
+static int e_enemy_turn_menu(lua_State *L)
+{
+    lua_Number on = 1;
+
+    if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER)
+        on = lua_tonumber(L, 1);
+    if (on == 0) {
+        engine_turn_menu = 0;
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (!patch_turn_menu())
+        return 0;
+    engine_turn_menu = 1;
+    lua_pushboolean(L, 1);
+    lua_pushnumber(L, (lua_Number)menus_opened);
+    return 2;
+}
+
+/* ---------------------------------------------------------------- a shot without the click (engine 27)
+ * On the player's turn a left click on an enemy in the shooting cursor runs, in the key handler
+ * 0x50EEF0 (at 0x50F0B0, only when the acting troop shoots - troop +0x48 - and may shoot now -
+ * controller +0x1C8, set at the turn's start by 0x508120: false with an enemy next to it):
+ *   aimer->0x503D20(troop, unit)                    aimer = [controller + 0xD8]
+ *   controller->0x50E2D0(troop, unit, 1, 0)
+ *   controller->0x508BA0(troop, unit's troop, 1, std::string "", 0)
+ *   aimer->0x504D70(troop, unit)                    the arrows fly
+ *   ([controller + 0x70])->vtable[0xE8]([controller + 0x1E4])
+ *   controller +0xB0 (the hovered unit) = 0, state = 4
+ * (the enemy's "shoot" answer runs the same calls). Engine.CommitShot queues the target; the
+ * hook before the controller update's state switch (the one the enemy-turn menu uses) runs these
+ * calls on the controller's next update - the same place in the frame as the click - and the
+ * switch then goes on in state 4 as after a click. Range is the caller's business. */
+typedef void (__attribute__((thiscall)) *two_fn)(void *self, DWORD a, DWORD b);
+typedef void (__attribute__((thiscall)) *four_fn)(void *self, DWORD a, DWORD b, DWORD c, DWORD d);
+typedef void (__attribute__((thiscall)) *note_fn)(void *self, DWORD troop, DWORD target, DWORD one,
+                                                    MsString text, DWORD zero);
+typedef void (__attribute__((thiscall)) *vcall1_fn)(void *self, DWORD a);
+#define CTL_TROOP     0x064
+#define CTL_CURSOR    0x070
+#define CTL_HOVER     0x0B0
+#define CTL_AIMER     0x0D8
+#define CTL_MAYSHOOT  0x1C8
+#define CTL_CURSOR_A  0x1E4
+#define TROOP_SHOOTS  0x048
+
+static DWORD shot_troop = 0, shot_unit = 0, shot_unit2 = 0;   /* unit2: a second volley (engine 31, test) */
+static int shots_done = 0, shots_dropped = 0, shots_second = 0, shot_ok = -1;
+static int twin_wait = 0, twin_frames = 0;
+static DWORD twin_troop = 0, twin_serial = 0, twin_first = 0;
+
+static int shot_code_ok(void)
+{
+    static const short head[] = { 0x8B, 0x96, 0xB0, 0x00, 0x00, 0x00, 0x8B, 0x8E, 0xD8, 0x00, 0x00, 0x00,
+                                  0x52, 0x50, 0xE8 };                                   /* 0x50F0B0 */
+    static const short cur[] = { 0x8B, 0x4E, 0x70, 0x8B, 0x01, 0x8B, 0x96, 0xE4, 0x01, 0x00, 0x00,
+                                 0x8B, 0x80, 0xE8, 0x00, 0x00, 0x00, 0x52, 0xFF, 0xD0 }; /* 0x50F11D */
+    static const short done[] = { 0x89, 0x9E, 0xB0, 0x00, 0x00, 0x00, 0xC7, 0x86, 0x98, 0x00, 0x00, 0x00,
+                                  0x04, 0x00, 0x00, 0x00 };                             /* 0x50F7D6 */
+    static const short gate[] = { 0x80, 0x78, 0x48, 0x00, 0x0F, 0x84, ANY, ANY, ANY, ANY,
+                                  0x80, 0xBE, 0xC8, 0x01, 0x00, 0x00, 0x00 };           /* 0x50F074 */
+    DWORD a = S.shot_code;
+
+    if (shot_ok >= 0)
+        return shot_ok;
+    shot_ok = a != 0 && S.ctl_state == 0x098 &&
+              match(a, head, 15) && calls(a + 0x0E, S.shot_aim) &&
+              calls(a + 0x23, S.shot_face) && refers(a + 0x32, 1, S.shot_text) &&
+              calls(a + 0x52, S.shot_note) && calls(a + 0x68, S.shot_fire) &&
+              match(a + 0x6D, cur, 20) && match(S.shot_done, done, 16) &&
+              match(a - 0x3C, gate, 17) &&
+              readable((void *)S.shot_text, 1) && *(const char *)S.shot_text == 0;
+    return shot_ok;
+}
+
+/* the acting troop may shoot target u right now (player's turn, not engaged, enemy, alive) */
+static int shot_allowed(DWORD c, DWORD troop, DWORD u)
+{
+    int us;
+
+    if (*(DWORD *)(c + S.ctl_state) != 0 || troop == 0 || *(DWORD *)(c + CTL_TROOP) != troop ||
+        !readable((void *)troop, T_SIDE + 4) || *(unsigned char *)(troop + TROOP_SHOOTS) == 0 ||
+        *(unsigned char *)(c + CTL_MAYSHOOT) == 0 || *(int *)(troop + T_SIDE) != 0)
+        return 0;
+    us = side_of(u);
+    return us == 1 && *(int *)(u + U_HEALTH) > 0 && *(DWORD *)(u + U_TROOP) != troop;
+}
+
+__attribute__((used)) void shot_check(DWORD c)
+{
+    DWORD troop = shot_troop, u = shot_unit, aimer, cursor;
+    MsString text;
+
+    if (twin_wait) {
+        twin_frames++;
+        if (!readable((void *)c, S.ctl_size) || *(DWORD *)(c + CTL_TROOP) != twin_troop || twin_frames > 900) {
+            twin_wait = 0;                    /* the turn moved on (or 900 updates): no second volley */
+            engine_shot_pending = 0;
+            shot_unit2 = 0;
+            shots_dropped++;
+            return;
+        }
+        /* the first volley has landed: its target's pending damage is applied (the hit is recorded
+           at the release, the damage waits for the arrows) - or it is dead */
+        if (twin_frames > 5 && (!valid_unit(twin_first) || *(int *)(twin_first + U_HEALTH) <= 0 ||
+                                *(int *)(twin_first + 0x3DC) == 0)) {
+            aimer = *(DWORD *)(c + CTL_AIMER);
+            twin_wait = 0;
+            engine_shot_pending = 0;
+            if (readable((void *)aimer, 4) && side_of(shot_unit2) == 1 && *(int *)(shot_unit2 + U_HEALTH) > 0) {
+                ((two_fn)S.shot_aim)((void *)aimer, twin_troop, shot_unit2);
+                ((two_fn)S.shot_fire)((void *)aimer, twin_troop, shot_unit2);
+                shots_second++;
+            }
+            shot_unit2 = 0;
+        }
+        return;
+    }
+    engine_shot_pending = 0;
+    shot_troop = shot_unit = 0;
+    if (!readable((void *)c, S.ctl_size) || !shot_allowed(c, troop, u)) {
+        shots_dropped++;
+        return;
+    }
+    aimer = *(DWORD *)(c + CTL_AIMER);
+    cursor = *(DWORD *)(c + CTL_CURSOR);
+    if (!readable((void *)aimer, 4) || !readable((void *)cursor, 4) ||
+        !readable((void *)(*(DWORD *)cursor + 0xE8), 4) || !is_code(*(DWORD *)(*(DWORD *)cursor + 0xE8))) {
+        shots_dropped++;
+        return;
+    }
+    memset(&text, 0, sizeof text);                 /* empty: no text, capacity 15 (nothing to free) */
+    text.res = 15;
+    *(DWORD *)(c + CTL_HOVER) = u;
+    ((two_fn)S.shot_aim)((void *)aimer, troop, u);
+    ((four_fn)S.shot_face)((void *)c, troop, u, 1, 0);
+    ((note_fn)S.shot_note)((void *)c, troop, *(DWORD *)(u + U_TROOP), 1, text, 0);
+    ((two_fn)S.shot_fire)((void *)aimer, troop, u);
+    /* a second volley at unit2: fired the moment the first one strikes (a second fire call at once
+       replaces the first - measured: the first target took nothing) */
+    if (shot_unit2 != 0) {
+        twin_troop = troop;
+        twin_first = u;
+        twin_serial = blow_serial;
+        twin_frames = 0;
+        twin_wait = 1;
+        engine_shot_pending = 1;              /* keeps shot_check running every controller update */
+    }
+    ((vcall1_fn)(*(DWORD *)(*(DWORD *)cursor + 0xE8)))((void *)cursor, *(DWORD *)(c + CTL_CURSOR_A));
+    *(DWORD *)(c + CTL_HOVER) = 0;
+    *(DWORD *)(c + S.ctl_state) = 4;
+    shots_done++;
+}
+
+/* Engine.CommitShot(scene, unit) -> true when queued: the acting troop (the player's, a shooting troop
+   that may shoot now) shoots enemy unit `unit` on the controller's next update, as if it had been
+   clicked. Nothing when the code is not this game's or the shot is not allowed right now.
+   Engine.CommitShot(scene) -> shots made, shots dropped (for tests). */
+static int e_commit_shot(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1), u, troop;
+
+    if (lua_gettop(L) < 2) {
+        lua_pushnumber(L, (lua_Number)shots_done);
+        lua_pushnumber(L, (lua_Number)shots_dropped);
+        lua_pushnumber(L, (lua_Number)shots_second);
+        return 3;
+    }
+    u = arg_handle(L, 2);
+    if (c == 0 || !shot_code_ok() || !patch_turn_menu())
+        return 0;
+    troop = *(DWORD *)(c + CTL_TROOP);
+    if (!shot_allowed(c, troop, u))
+        return 0;
+    shot_troop = troop;
+    shot_unit = u;
+    shot_unit2 = lua_gettop(L) >= 3 ? arg_handle(L, 3) : 0;
+    if (shot_unit2 != 0 && !patch_shield())   /* the blow counter tells when the first volley strikes */
+        shot_unit2 = 0;
+    engine_shot_pending = 1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* ---------------------------------------------------------------- fast forward while a key is held (engine 24)
+ * All game time comes from one timer: its tick (0x4E4220, thiscall on [app + 0x7C] + 8: QueryPerformanceCounter ->
+ * this frame's milliseconds at +0x14, a frame over 300 ms counts as 33.3, the time also returned in st0) is
+ * called once per frame by the frame function (0x44A9C0, at 0x44A9D7), which hands that time to every update.
+ * Game objects are fixed-step objects (Tick 0x424D90: time collects at +0x28, one Step per +0x24 = 33.3 ms),
+ * so a bigger frame time runs MORE steps of the same size: units, animations, projectiles and the camera all
+ * go faster together and nothing skips. The tick's first 7 bytes (sub esp, 8; push esi; push edi; mov esi,
+ * ecx) become a jump to tick_thunk, which runs them from a trampoline and then, while fast forward is on, the
+ * key is held and the game window is in front, multiplies the stored time (at most ff_max ms per frame).
+ * The entry, not the frame function's call, is hooked: AttT-Fix replaces the whole frame function, and its
+ * own one still asks this timer. Lua switches it on for battles (ModAPI.Battle.FastForward).
+ * Measured: an enemy troop's action (controller state 6) 2,469 ms -> 829 ms at x3. Sound is not sped up. */
+int engine_ff_on = 0;
+static float ff_factor = 3.0f, ff_max = 150.0f;
+static int ff_vk = VK_SHIFT;
+static long ff_frames = 0;                 /* frames sped up (for tests) */
+static long ff_ticks = 0;                  /* timer ticks seen (for tests) */
+DWORD g_tick_tramp = 0;
+
+__attribute__((used)) void ff_scale(DWORD timer)
+{
+    float *d = (float *)(timer + 0x14);
+    HWND h;
+    DWORD pid = 0;
+
+    ff_ticks++;
+    if (!engine_ff_on || ff_factor <= 1.0f || (ff_vk != 0 && !(GetAsyncKeyState(ff_vk) & 0x8000)))
+        return;
+    h = GetForegroundWindow();
+    if (!h)
+        return;
+    GetWindowThreadProcessId(h, &pid);
+    if (pid != GetCurrentProcessId() || !readable(d, 4))
+        return;
+    if (*d > 0.0f && *d < ff_max) {
+        float v = *d * ff_factor;
+        *d = v > ff_max ? ff_max : v;
+        ff_frames++;
+    }
+}
+
+void tick_thunk(void);
+__asm__(
+    ".text\n"
+    ".globl _tick_thunk\n"
+    "_tick_thunk:\n"
+    "    pushl %ecx\n"
+    "    call *_g_tick_tramp\n"            /* the tick itself: thiscall, no arguments, result in st0 */
+    "    popl %ecx\n"
+    "    fstp %st(0)\n"
+    "    pushl %ecx\n"
+    "    pushl %ecx\n"
+    "    call _ff_scale\n"
+    "    addl $4, %esp\n"
+    "    popl %ecx\n"
+    "    flds 0x14(%ecx)\n"                /* the (scaled) frame time, as the tick returns it */
+    "    ret\n");
+
+static int ff_patched = 0;
+
+static int patch_fast_forward(void)
+{
+    /* the tick: sub esp, 8; push esi; push edi; mov esi, ecx; lea edi, [esi + 0x18]; push edi; call [QPC] */
+    static const short tick[] = { 0x83, 0xEC, 0x08, 0x56, 0x57, 0x8B, 0xF1, 0x8D, 0x7E, 0x18, 0x57, 0xFF, 0x15 };
+    unsigned char *tramp;
+    HMODULE self;
+
+    if (ff_patched)
+        return 1;
+    if (S.timer_tick == 0 || !match(S.timer_tick, tick, 13))
+        return 0;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_fast_forward, &self))
+        return 0;
+    tramp = (unsigned char *)VirtualAlloc(NULL, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!tramp)
+        return 0;
+    memcpy(tramp, (void *)S.timer_tick, 7);                       /* the 7 bytes the jump replaces */
+    tramp[7] = 0xE9;
+    *(LONG *)(tramp + 8) = (LONG)((S.timer_tick + 7) - ((DWORD)tramp + 12));
+    FlushInstructionCache(GetCurrentProcess(), tramp, 16);
+    g_tick_tramp = (DWORD)tramp;
+    if (!write_jump((unsigned char *)S.timer_tick, (void *)&tick_thunk, 7))
+        return 0;
+    ff_patched = 1;
+    return 1;
+}
+
+/* Engine.FastForward(factor[, vk[, max ms]]) -> true, frames sped up so far, timer ticks seen. factor <= 1 switches it off
+   (the patch stays). vk 0 = always on while the game window is in front (no key held - test runs).
+   Nothing when the code is not this game's. */
+static int e_fast_forward(lua_State *L)
+{
+    lua_Number f = 1;
+
+    if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER)
+        f = lua_tonumber(L, 1);
+    if (f <= 1) {
+        engine_ff_on = 0;
+        lua_pushboolean(L, 1);
+        lua_pushnumber(L, (lua_Number)ff_frames);
+        lua_pushnumber(L, (lua_Number)ff_ticks);
+        return 3;
+    }
+    if (!patch_fast_forward())
+        return 0;
+    if (f > 8)
+        f = 8;
+    ff_factor = (float)f;
+    if (lua_gettop(L) >= 2 && lua_type(L, 2) == LUA_TNUMBER) {
+        int vk = (int)lua_tonumber(L, 2);
+        if (vk >= 0 && vk < 256)
+            ff_vk = vk;                    /* 0 = no key needed (test runs: the AI test bench) */
+    }
+    if (lua_gettop(L) >= 3 && lua_type(L, 3) == LUA_TNUMBER) {
+        lua_Number m = lua_tonumber(L, 3);
+        if (m >= 34 && m <= 300)
+            ff_max = (float)m;
+    }
+    engine_ff_on = 1;
+    lua_pushboolean(L, 1);
+    lua_pushnumber(L, (lua_Number)ff_frames);
+    lua_pushnumber(L, (lua_Number)ff_ticks);
+    return 3;
+}
+
+/* ---------------------------------------------------------------- shorter videos (engine 26)
+ * The game plays a video (Lua _PlayMovie, e.g. the portal travel's Cont1TownPortalTravel.bik) in a loop of its
+ * own (0x4F7640): it opens the file with binkw32's BinkOpen (0x430F43 from the paks, 0x431020 from disk), counts
+ * the frames it shows and stops when the count reaches the video's frame total, read from the Bink handle every
+ * frame (0x430E00: [bink + 8]); Esc stops it too, but only after 20 frames. The import slot of BinkOpen now
+ * points at bink_open_hook: while a cut is armed (Engine.CutNextMovie(ms), one video only) it lowers the
+ * opened video's frame total to ms worth of its own frame rate ([bink + 0x14] / [bink + 0x18] frames a second),
+ * so the game's loop ends there by itself. Nothing else is changed. The slot is replaced only when it holds
+ * binkw32's own BinkOpen. The sequel plays .ogm videos (no Bink): off there. */
+typedef void *(__stdcall *BinkOpenFn)(void *src, DWORD flags);
+static BinkOpenFn bink_open_real = NULL;
+static volatile LONG movie_cut_ms = 0;        /* armed: the next opened video lasts this long */
+static long movies_cut = 0;                   /* (for tests) */
+static long movie_frames_before = 0, movie_frames_after = 0;
+
+static void *__stdcall bink_open_hook(void *src, DWORD flags)
+{
+    DWORD *b = (DWORD *)bink_open_real(src, flags);
+    LONG ms = InterlockedExchange(&movie_cut_ms, 0);
+    if (b && ms > 0 && readable(b, 0x1C)) {
+        DWORD frames = b[2], rate = b[5], div = b[6];
+        if (frames > 0 && frames < 1000000 && rate > 0 && div > 0) {
+            unsigned long long want = ((unsigned long long)ms * rate + (unsigned long long)div * 1000 - 1)
+                                      / ((unsigned long long)div * 1000);
+            if (want < 1)
+                want = 1;
+            if (want < frames) {
+                movie_frames_before = (long)frames;
+                movie_frames_after = (long)want;
+                b[2] = (DWORD)want;
+                movies_cut++;
+            }
+        }
+    }
+    return b;
+}
+
+static int bink_patched = 0;
+
+static int patch_bink_open(void)
+{
+    HMODULE bink, self;
+    FARPROC real;
+    DWORD *slot, old;
+
+    if (bink_patched)
+        return 1;
+    if (S.bink_open_slot == 0)
+        return 0;
+    bink = GetModuleHandleA("binkw32.dll");
+    real = bink ? GetProcAddress(bink, "_BinkOpen@8") : NULL;
+    slot = (DWORD *)S.bink_open_slot;
+    if (!real || !readable(slot, 4) || *slot != (DWORD)real)
+        return 0;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_bink_open, &self))
+        return 0;
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old))
+        return 0;
+    bink_open_real = (BinkOpenFn)real;
+    *slot = (DWORD)&bink_open_hook;
+    VirtualProtect(slot, 4, old, &old);
+    bink_patched = 1;
+    return 1;
+}
+
+/* Engine.CutNextMovie(ms) -> true, videos cut so far, frames before, frames after (of the last cut) | nil
+   ms > 0: the next video the game opens lasts at most ms (one video, then it disarms); 0: disarm. */
+static int e_cut_next_movie(lua_State *L)
+{
+    lua_Number ms = 0;
+
+    if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER)
+        ms = lua_tonumber(L, 1);
+    if (!patch_bink_open())
+        return 0;
+    if (ms < 0)
+        ms = 0;
+    if (ms > 3600000)
+        ms = 3600000;
+    InterlockedExchange(&movie_cut_ms, (LONG)ms);
+    lua_pushboolean(L, 1);
+    lua_pushnumber(L, (lua_Number)movies_cut);
+    lua_pushnumber(L, (lua_Number)movie_frames_before);
+    lua_pushnumber(L, (lua_Number)movie_frames_after);
+    return 4;
+}
+
+/* ---------------------------------------------------------------- enemy turn answers (engine 19)
+ * The enemy turn (0x510690, controller in esi) asks Lua TacticAI.EnemyTurn and understands only
+ * t = "magic" | "attack" | "shoot"; for any other word it jumps to 0x510C5B and does NOTHING (the
+ * battle would stall). The jump at 0x510BAF (je, taken when t is not "shoot") now goes to
+ * ai_thunk, which hands the answer to ai_answer():
+ *   "wait": the player's WAIT (0x50C280: refused in round 1 and for a troop that already waited)
+ *           after two visible pauses (the troop stands, then its wait is announced by Lua): the first "wait" parks the controller in state 12 (the opening
+ *           camera flight: timer +0x284 in ms, turn speed +0x280 - set to 0 so the camera stays);
+ *           when the timer runs out the engine asks the same troop again (0x5114B2), Lua answers
+ *           "wait" again and the wait happens. A wait that is refused ends the turn instead.
+ *   "move": walk to the hex set with Engine.AIMoveHex - the engine's own "walk towards" routine
+ *           (0x50C2D0) with its chosen hex replaced (patch at 0x50C349); the hex must be one the
+ *           troop can reach this turn (troop +0x64 flags, filled by 0x51D6D0(troop, 0, 0)).
+ *   anything else: the turn ends (0x50B9A0, what w = 0 does) instead of stalling. */
+#define AI_SITE      S.ai_site        /* je 0x510C5B */
+#define AI_DONE      S.ai_done
+#define WALK_SITE    S.walk_site        /* mov ecx, [esp+0x10]; test ecx, ecx */
+#define WALK_BACK    S.walk_back        /* jne 0x50C362 */
+#define FN_NEXT      S.fn_next        /* controller: next troop */
+#define FN_WAIT      S.fn_wait        /* controller: WAIT */
+#define FN_WALK      S.fn_walk        /* controller: walk towards troop N (ret 4) */
+#define FN_AREA      S.fn_area        /* troop: move area (a, b) (ret 8) */
+#define C_TROOP      0x064           /* controller: acting troop */
+#define C_STATE      S.ctl_state
+#define C_ROUND1     S.ctl_round1     /* 1 in the first round */
+#define C_QUEUE_CUR  S.ctl_queue      /* current queue entry {troop, waited} */
+#define C_FLY_SPEED  S.ctl_fly_speed
+#define C_FLY_TIME   S.ctl_fly_time
+#define T_SIDE       0x094
+#define T_AREA       0x064           /* byte per hex: reachable this turn */
+#define T_AREA_N     0x068
+#define T_UNITS      0x058
+#define T_UNIT_N     0x05C
+
+typedef void (__attribute__((thiscall)) *ctl0_fn)(void *self);
+typedef void (__attribute__((thiscall)) *ctl1_fn)(void *self, int a);
+typedef void (__attribute__((thiscall)) *area_fn)(void *self, int a, int b);
+
+int ai_move_hex = -1;                /* read by walk_thunk */
+static DWORD ai_wait_troop = 0;      /* troop whose visible wait pause is running */
+static int ai_wait_stage = 0;        /* 1 = standing (ai_wait_ms), 2 = announced (ai_announce_ms) */
+static int ai_wait_ms = 3000;
+static int ai_announce_ms = 1500;
+static float ai_saved_speed = 0;
+static int ai_patched = 0;
+static int ai_state = -1;            /* -1 unchecked, 0 bad, 1 good */
+static int ai_moves = 0, ai_waits = 0, ai_skips = 0;
+
+void ai_thunk(void);
+void walk_thunk(void);
+void __attribute__((cdecl)) ai_answer(DWORD ctl, const unsigned char *str);
+__asm__(
+    ".text\n"
+    ".globl _ai_thunk\n"
+    "_ai_thunk:\n"
+    "    leal 0x68(%esp), %eax\n"         /* the std::string t of 0x510690's frame */
+    "    pushal\n"
+    "    pushl %eax\n"
+    "    pushl %esi\n"                    /* the controller */
+    "    call _ai_answer\n"
+    "    addl $8, %esp\n"
+    "    popal\n"
+    "    jmp *_g_ai_done\n"
+    ".globl _walk_thunk\n"
+    "_walk_thunk:\n"
+    "    movl 0x10(%esp), %ecx\n"         /* the hex the engine chose */
+    "    movl _ai_move_hex, %eax\n"
+    "    cmpl $0, %eax\n"
+    "    jle 1f\n"
+    "    movl %eax, %ecx\n"
+    "    movl $-1, _ai_move_hex\n"
+    "1:  testl %ecx, %ecx\n"
+    "    jmp *_g_walk_back\n");
+
+static int ai_code_ok(void)
+{
+    static const short ans[] = { 0xFF, 0x15, ANY, ANY, ANY, ANY, 0x83, 0xC4, 0x08, 0x84, 0xC0,
+                                 0x0F, 0x84, ANY, ANY, ANY, ANY };                  /* ai_answer_code */
+    static const short shoot[] = { 0x68, ANY, ANY, ANY, ANY };                      /* ai_shoot_push */
+    static const short walk[] = { 0x8B, 0x4C, 0x24, 0x10, 0x85, 0xC9, 0x75, 0x11 }; /* 0x50C349 */
+    static const short walkfn[] = { 0x83, 0xEC, 0x08, 0x8B, 0x44, 0x24, 0x0C, 0x53 }; /* 0x50C2D0 */
+    static const short waitfn[] = { 0x56, 0x8B, 0xF1, 0x83, 0xBE, ANY, ANY, ANY, ANY, 0x01 }; /* 0x50C280 */
+    static const short areafn[] = { 0x6A, 0xFF, 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x68, ANY, ANY, ANY, ANY }; /* fn_area */
+    static const short next[] = { 0x6A, 0xFF, 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x68, ANY, ANY, ANY, ANY }; /* fn_next */
+    static const short fly[] = { 0xD9, 0x86, ANY, ANY, ANY, ANY };              /* 0x5112DA */
+    static const short again[] = { 0xE8, ANY, ANY, ANY, ANY };                      /* ai_again */
+    static const short areaend[] = { 0xC2, 0x08, 0x00 };                            /* 0x51D9F2 */
+
+    if (ai_state < 0)
+        ai_state = S.ai_answer_code + 11 == AI_SITE && match(S.ai_answer_code, ans, 17) &&
+                   refers(S.ai_answer_code, 2, S.str_eq_import) && calls(AI_SITE, AI_DONE) &&
+                   match(S.ai_shoot_push, shoot, 5) && refers(S.ai_shoot_push, 1, S.shoot_text) &&
+                   readable((void *)S.shoot_text, 6) && memcmp((const void *)S.shoot_text, "shoot", 6) == 0 &&
+                   match(WALK_SITE, walk, 8) && WALK_BACK == WALK_SITE + 6 &&
+                   match(FN_WALK, walkfn, 8) && match(FN_WAIT, waitfn, 10) && refers(FN_WAIT, 5, C_ROUND1) &&
+                   refers(FN_WAIT, 19, C_QUEUE_CUR) && match(FN_AREA, areafn, 13) &&
+                   match(FN_NEXT, next, 13) && match(S.ai_fly, fly, 6) && refers(S.ai_fly, 2, C_FLY_TIME) && match(S.ai_again, again, 5) &&
+                   calls(S.ai_again, S.enemy_turn_fn) && match(S.area_end, areaend, 3);
+    return ai_state;
+}
+
+static int patch_ai(void)
+{
+    unsigned char *site = (unsigned char *)AI_SITE;
+    HMODULE self;
+    DWORD old;
+
+    if (ai_patched)
+        return 1;
+    if (!ai_code_ok())
+        return 0;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            (LPCSTR)&patch_ai, &self))
+        return 0;
+    if (!write_jump((unsigned char *)WALK_SITE, (void *)&walk_thunk, 6))
+        return 0;
+    if (!VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old))
+        return 0;
+    *(LONG *)(site + 2) = (LONG)((unsigned char *)&ai_thunk - (site + 6));   /* je rel32 */
+    VirtualProtect(site, 6, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 6);
+    ai_patched = 1;
+    return 1;
+}
+
+/* MSVC std::string: +4 text (or a pointer when capacity >= 16), +0x14 size, +0x18 capacity */
+static int read_std_string(const unsigned char *s, char *out, int max)
+{
+    DWORD size, cap;
+    const char *text;
+
+    if (!readable(s, 0x1C))
+        return 0;
+    size = *(const DWORD *)(s + 0x14);
+    cap = *(const DWORD *)(s + 0x18);
+    if (size >= (DWORD)max)
+        return 0;
+    text = cap >= 16 ? *(const char *const *)(s + 4) : (const char *)(s + 4);
+    if (!readable(text, size))
+        return 0;
+    memcpy(out, text, size);
+    out[size] = 0;
+    return 1;
+}
+
+static int can_wait(DWORD ctl)
+{
+    DWORD entry = *(DWORD *)(ctl + C_QUEUE_CUR);
+
+    if (*(int *)(ctl + C_ROUND1) == 1 || entry == 0 || !readable((void *)entry, 8))
+        return 0;
+    return *(DWORD *)entry == *(DWORD *)(ctl + C_TROOP) && *(int *)(entry + 4) != 1;
+}
+
+static int troop_reach(DWORD troop, int hex)
+{
+    const unsigned char *flags = *(const unsigned char **)(troop + T_AREA);
+    int n = *(int *)(troop + T_AREA_N);
+
+    return hex > 0 && hex < n && readable(flags, (size_t)n) && flags[hex] != 0;
+}
+
+void __attribute__((cdecl)) ai_answer(DWORD ctl, const unsigned char *str)
+{
+    char t[16];
+    DWORD troop = *(DWORD *)(ctl + C_TROOP);
+
+    if (!read_std_string(str, t, sizeof t))
+        t[0] = 0;
+    if (strcmp(t, "wait") == 0 && troop != 0) {
+        if (ai_wait_troop == troop && ai_wait_stage == 1 && ai_announce_ms > 0) {
+            ai_wait_stage = 2;                        /* stood long enough: now it is announced */
+            *(float *)(ctl + C_FLY_TIME) = (float)ai_announce_ms;
+            *(int *)(ctl + C_STATE) = 12;
+            return;
+        }
+        if (ai_wait_troop == troop) {                 /* the pause is over: wait now */
+            ai_wait_troop = 0;
+            ai_wait_stage = 0;
+            *(float *)(ctl + C_FLY_SPEED) = ai_saved_speed;
+            if (can_wait(ctl)) {
+                ai_waits++;
+                ((ctl0_fn)FN_WAIT)((void *)ctl);
+                return;
+            }
+        } else if (can_wait(ctl)) {
+            if (ai_wait_ms <= 0) {
+                ai_waits++;
+                ((ctl0_fn)FN_WAIT)((void *)ctl);
+                return;
+            }
+            ai_wait_troop = troop;                    /* the visible pause first */
+            ai_wait_stage = 1;
+            ai_saved_speed = *(float *)(ctl + C_FLY_SPEED);
+            *(float *)(ctl + C_FLY_SPEED) = 0;
+            *(float *)(ctl + C_FLY_TIME) = (float)ai_wait_ms;
+            *(int *)(ctl + C_STATE) = 12;
+            return;
+        }
+    } else if (strcmp(t, "move") == 0 && troop != 0) {
+        int hex = ai_move_hex;
+        ((area_fn)FN_AREA)((void *)troop, 0, 0);    /* as vanilla does before it attacks */
+        if (troop_reach(troop, hex)) {
+            ai_moves++;
+            ((ctl1_fn)FN_WALK)((void *)ctl, 0);       /* walk_thunk swaps in ai_move_hex */
+            ai_move_hex = -1;
+            return;
+        }
+    }
+    ai_move_hex = -1;
+    ai_skips++;
+    ((ctl0_fn)FN_NEXT)((void *)ctl);                  /* never leave the battle stalled */
+}
+
+/* Engine.AIAnswers() -> true when the "wait" / "move" answers are installed (installs them). */
+static int e_ai_answers(lua_State *L)
+{
+    if (!grid_code_ok() || !patch_ai())
+        return 0;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Engine.AIWaitDelay(ms[, announceMs]) - an enemy WAIT: the troop stands ms (0 = no pause), then
+   the wait is announced (Lua shows it when asked again) and held announceMs before the next troop. */
+static int e_ai_wait_delay(lua_State *L)
+{
+    lua_Number ms, an = ai_announce_ms;
+
+    if (!arg_number(L, 1, &ms) || ms < 0 || ms > 20000)
+        return 0;
+    if (lua_gettop(L) >= 2 && (!arg_number(L, 2, &an) || an < 0 || an > 20000))
+        return 0;
+    ai_wait_ms = (int)ms;
+    ai_announce_ms = (int)an;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Engine.AIMoveHex(hex) - the hex the next "move" answer walks to. */
+static int e_ai_move_hex(lua_State *L)
+{
+    lua_Number h;
+
+    if (!arg_number(L, 1, &h))
+        return 0;
+    ai_move_hex = (int)h;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Engine.AIWaitPending(scene) -> 0 = no pause, 1 = the acting troop has stood (announce its wait
+   now), 2 = announced; Lua must answer "wait" again for 1 and 2. */
+static int e_ai_wait_pending(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1);
+
+    lua_pushnumber(L, (c != 0 && ai_wait_troop != 0 && ai_wait_troop == *(DWORD *)(c + C_TROOP)) ? ai_wait_stage : 0);
+    return 1;
+}
+
+/* Engine.AICanWait(scene) -> true when the acting troop may wait (not round 1, not waited yet) */
+static int e_ai_can_wait(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1);
+
+    lua_pushboolean(L, c != 0 && ai_code_ok() && can_wait(c));
+    return 1;
+}
+
+/* Engine.AIReset() - forget a pause (a new battle); Engine.AIStats() -> moves, waits, skips */
+static int e_ai_reset(lua_State *L)
+{
+    ai_wait_troop = 0;
+    ai_wait_stage = 0;
+    ai_move_hex = -1;
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int e_ai_stats(lua_State *L)
+{
+    lua_pushnumber(L, ai_moves);
+    lua_pushnumber(L, ai_waits);
+    lua_pushnumber(L, ai_skips);
+    return 3;
+}
+
+/* Engine.ReachHexes(scene) -> { hex, ... } the acting troop can walk to this turn (its move area,
+   rebuilt the way vanilla does before an attack). */
+static int e_reach_hexes(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1), troop;
+    const unsigned char *flags;
+    const float *t;
+    int n, i, k = 0, total = grid_count(&t);
+
+    if (c == 0 || !ai_code_ok() || total == 0)
+        return 0;
+    troop = *(DWORD *)(c + C_TROOP);
+    if (troop == 0 || !readable((void *)troop, 0xA0))
+        return 0;
+    ((area_fn)FN_AREA)((void *)troop, 0, 0);
+    flags = *(const unsigned char **)(troop + T_AREA);
+    n = *(int *)(troop + T_AREA_N);
+    if (n > total)
+        n = total;
+    if (n <= 0 || !readable(flags, (size_t)n))
+        return 0;
+    lua_createtable(L, 64, 0);
+    for (i = 0; i < n; i++)
+        if (flags[i]) {
+            lua_pushnumber(L, (lua_Number)i);
+            lua_rawseti(L, -2, ++k);
+        }
+    return 1;
+}
+
+/* Engine.ActingUnits(scene) -> { u, ... } the acting troop's units in the engine's own order (troop
+   +0x58 array, +0x5C count): the first one leads - a troop's move area is built around it */
+static int e_acting_units(lua_State *L)
+{
+    DWORD c = battle_ctrl(L, 1), troop, *arr;
+    int n, i, k = 0;
+
+    if (c == 0 || !ai_code_ok())
+        return 0;
+    troop = *(DWORD *)(c + C_TROOP);
+    if (troop == 0 || !readable((void *)troop, 0xA0))
+        return 0;
+    arr = *(DWORD **)(troop + T_UNITS);
+    n = *(int *)(troop + T_UNIT_N);
+    if (n <= 0 || n > 100 || !readable(arr, (size_t)n * 4))
+        return 0;
+    lua_createtable(L, n, 0);
+    for (i = 0; i < n; i++)
+        if (valid_unit(arr[i])) {
+            push_handle(L, arr[i]);
+            lua_rawseti(L, -2, ++k);
+        }
+    return 1;
+}
+
+/* Engine.UnitHex(u) -> the hex a unit stands on */
+static int e_unit_hex(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+
+    if (!valid_unit(u))
+        return 0;
+    lua_pushnumber(L, (lua_Number)*(int *)(u + U_HEX));
+    return 1;
+}
+
+/* the six neighbours of every hex, from the centres (columns 7.25 apart, rows 8.4, odd columns
+   shifted half a row): 1 .. 6 entries, -1 = none. Rebuilt when the grid changes. */
+static short hex_adj[AREA_TILES][6];
+static const float *hex_adj_for = NULL;
+static int hex_adj_n = 0;
+
+static void build_adjacency(const float *t, int n)
+{
+    int s = *(int *)GRID_STRIDE, i, k, dc, dr;
+
+    for (i = 0; i < n; i++) {
+        int col = i % s, row = i / s;
+        k = 0;
+        for (dc = -1; dc <= 1; dc++)
+            for (dr = -1; dr <= 1; dr++) {
+                int c2 = col + dc, r2 = row + dr, j;
+                float dx, dz;
+                if ((dc == 0 && dr == 0) || c2 < 0 || c2 >= s || r2 < 0 || r2 * s >= n)
+                    continue;
+                j = r2 * s + c2;
+                dx = t[j * 4] - t[i * 4];
+                dz = t[j * 4 + 1] - t[i * 4 + 1];
+                if (dx * dx + dz * dz < 100.0f && k < 6)
+                    hex_adj[i][k++] = (short)j;
+            }
+        for (; k < 6; k++)
+            hex_adj[i][k] = -1;
+    }
+    hex_adj_for = t;
+    hex_adj_n = n;
+}
+
+/* Engine.HexFlood(max, through, h1, h2, ...) -> { [hex] = steps } for every hex within max steps
+   of the start hexes, walking only over free hexes (through = 1: also over occupied ones).
+   Start hexes count 0. Cheap: one breadth-first pass over the grid. */
+static int e_hex_flood(lua_State *L)
+{
+    static short dist[AREA_TILES];
+    static short queue[AREA_TILES];
+    const float *t;
+    const unsigned char *g;
+    int n = grid_count(&t), top = lua_gettop(L), head = 0, tail = 0, i, k;
+    lua_Number mx, through;
+
+    if (n == 0 || !arg_number(L, 1, &mx) || !arg_number(L, 2, &through) || mx < 0)
+        return 0;
+    if (hex_adj_for != t || hex_adj_n != n)
+        build_adjacency(t, n);
+    g = (const unsigned char *)t;
+    for (i = 0; i < n; i++)
+        dist[i] = -1;
+    for (k = 3; k <= top; k++) {
+        lua_Number h;
+        if (arg_number(L, k, &h) && h >= 0 && (int)h < n && dist[(int)h] < 0) {
+            dist[(int)h] = 0;
+            queue[tail++] = (short)h;
+        }
+    }
+    while (head < tail) {
+        int h = queue[head++];
+        if (dist[h] >= (int)mx)
+            continue;
+        for (k = 0; k < 6; k++) {
+            int j = hex_adj[h][k];
+            if (j < 0 || dist[j] >= 0)
+                continue;
+            if (through == 0 && g[j * 16 + 9] != 1)   /* +0x9 = 1: free */
+                continue;
+            dist[j] = (short)(dist[h] + 1);
+            queue[tail++] = (short)j;
+        }
+    }
+    lua_createtable(L, 0, tail);
+    for (i = 0; i < tail; i++) {
+        lua_pushnumber(L, (lua_Number)dist[queue[i]]);
+        lua_rawseti(L, -2, queue[i]);
+    }
+    return 1;
+}
+
+/* Engine.UnitTop(u) -> x, y, z, height: the unit's position (GetPos: x, y, z) and its GetHeight()
+   (about 0.4 of the model's real height) - to place a marker over its head */
+static int e_unit_top(lua_State *L)
+{
+    DWORD u = arg_handle(L, 1);
+    int top = lua_gettop(L);
+    lua_Number x = 0, y = 0, z = 0, h = 0;
+
+    if (!valid_unit(u))
+        return 0;
+    if (call_method(L, u, "GetPos", NULL, 0) < 1) {
+        lua_settop(L, top);
+        return 0;
+    }
+    lua_getfield(L, -1, "x");
+    x = lua_tonumber(L, -1);
+    lua_getfield(L, -2, "y");
+    y = lua_tonumber(L, -1);
+    lua_getfield(L, -3, "z");
+    z = lua_tonumber(L, -1);
+    lua_settop(L, top);
+    if (call_method(L, u, "GetHeight", NULL, 0) >= 1)
+        h = lua_tonumber(L, -1);
+    lua_settop(L, top);
+    lua_pushnumber(L, x);
+    lua_pushnumber(L, y);
+    lua_pushnumber(L, z);
+    lua_pushnumber(L, h);
+    return 4;
+}
+
+/* Engine.StatusText(text) - the battle's status line top left ("TURN 2. Enemy's turn..."): the
+   engine sets it with 0x4AF480 on the object at [0x6CA8DC] (thiscall: const std::string &, int) when
+   a turn starts, so a text set during an enemy's wait pause stays until the next turn's. The string
+   is made and freed with the C++ library's own std::string (the exe's imports at 0x607324 /
+   0x607330, as the engine's code at 0x511440 / 0x511471 does). */
+#define STATUS_OBJ   S.status_obj
+#define STATUS_SET   S.status_set
+#define STR_CTOR     S.str_ctor
+#define STR_DTOR     S.str_dtor
+typedef void (__attribute__((thiscall)) *str_ctor_fn)(void *self, const char *text);
+typedef void (__attribute__((thiscall)) *str_dtor_fn)(void *self);
+typedef void (__attribute__((thiscall)) *status_fn)(void *self, void *str, int flag);
+
+static int e_status_text(lua_State *L)
+{
+    static const short call[] = { 0x8B, 0x0D, ANY, ANY, ANY, ANY, 0xC6, 0x84, 0x24, 0xE0, 0x03, 0x00, 0x00,
+                                  0x07, 0xE8, ANY, ANY, ANY, ANY };                   /* status_call */
+    static const short ctor[] = { 0xFF, 0x15, ANY, ANY, ANY, ANY };                 /* status_ctor_call */
+    static const short dtor[] = { 0xFF, 0x15, ANY, ANY, ANY, ANY };                 /* status_dtor_call */
+    static const short fn[] = { 0x56, 0x8B, 0xF1, 0x8B, 0x8E, 0x40, 0x02, 0x00, 0x00 }; /* 0x4AF480 */
+    DWORD obj;
+    void *c, *d;
+    const char *text;
+    size_t len;
+    union { unsigned char bytes[32]; double align; } str;
+
+    if (lua_gettop(L) < 1 || (text = lua_tolstring(L, 1, &len)) == NULL || len > 200)
+        return 0;
+    if (!match(S.status_call, call, 19) || !refers(S.status_call, 2, STATUS_OBJ) ||
+        !calls(S.status_call + 14, STATUS_SET) ||
+        !match(S.status_ctor_call, ctor, 6) || !refers(S.status_ctor_call, 2, STR_CTOR) ||
+        !match(S.status_dtor_call, dtor, 6) || !refers(S.status_dtor_call, 2, STR_DTOR) ||
+        !match(STATUS_SET, fn, 9) || !readable((void *)STATUS_OBJ, 4))
+        return 0;
+    obj = *(DWORD *)STATUS_OBJ;
+    c = *(void **)STR_CTOR;
+    d = *(void **)STR_DTOR;
+    if (obj == 0 || !readable((void *)obj, 0x244) || c == NULL || d == NULL)
+        return 0;
+    memset(&str, 0, sizeof str);
+    ((str_ctor_fn)c)((void *)str.bytes, text);
+    ((status_fn)STATUS_SET)((void *)obj, (void *)str.bytes, 0);
+    ((str_dtor_fn)d)((void *)str.bytes);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Engine.HexFree(i) -> true when no unit and no obstacle holds hex i */
+static int e_hex_free(lua_State *L)
+{
+    const float *t;
+    int n = grid_count(&t);
+    lua_Number i;
+
+    if (n == 0 || !arg_number(L, 1, &i) || i < 0 || (int)i >= n)
+        return 0;
+    lua_pushboolean(L, ((const unsigned char *)t)[(int)i * 16 + 9] == 1);
+    return 1;
+}
+
+/* Engine.Debug.PlaceUnit(u, hex) - TEST ONLY: puts a unit on a FREE hex with the engine's own
+   placement (0x511B30, as SwapUnits). For setting up test battles. */
+static int d_place_unit(lua_State *L)
+{
+    static const short place[] = { 0xA1, ANY, ANY, ANY, ANY, 0x56, 0x8B, 0xB1, 0xBC, 0x02, 0x00, 0x00,
+                                   0xC1, 0xE6, 0x04, 0x33, 0xD2, 0x39, 0x4C, 0x06, 0x0C };
+    DWORD u = arg_handle(L, 1);
+    const float *t;
+    int n = grid_count(&t);
+    lua_Number h;
+
+    if (n == 0 || !valid_unit(u) || !arg_number(L, 2, &h) || h < 0 || (int)h >= n ||
+        !match(PLACE_AT_HEX, place, 21) || !refers(PLACE_AT_HEX, 1, S.grid_table) ||
+        ((const unsigned char *)t)[(int)h * 16 + 9] != 1)
+        return 0;
+    ((place_fn)PLACE_AT_HEX)((void *)u, (int)h);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 typedef struct { const char *name; lua_CFunction fn; } Reg;
 
 static const Reg FUNCS[] = {
@@ -1879,6 +4081,9 @@ static const Reg FUNCS[] = {
     { "UnitPosition", e_unit_position },
     { "UnitStats", e_unit_stats },
     { "DamageUnit", e_damage_unit },
+    { "HealUnit", e_heal_unit },
+    { "ReduceHealth", e_reduce_health },
+    { "RaiseHealth", e_raise_health },
     { "HitUnit", e_hit_unit },
     { "PreviewDamage", e_preview_damage },
     { "HealthBarShown", e_health_bar_shown },
@@ -1906,6 +4111,34 @@ static const Reg FUNCS[] = {
     { "ActionClips", e_action_clips },
     { "QueuedClip", e_queued_clip },
     { "QueueClip", e_queue_clip },
+    { "EnemyFirstTies", e_enemy_first_ties },
+    { "EnemyTurnMenu", e_enemy_turn_menu },
+    { "FastForward", e_fast_forward },
+    { "CutNextMovie", e_cut_next_movie },
+    { "AIAnswers", e_ai_answers },
+    { "AIWaitDelay", e_ai_wait_delay },
+    { "AIMoveHex", e_ai_move_hex },
+    { "AIWaitPending", e_ai_wait_pending },
+    { "AICanWait", e_ai_can_wait },
+    { "AIReset", e_ai_reset },
+    { "AIStats", e_ai_stats },
+    { "ReachHexes", e_reach_hexes },
+    { "UnitHex", e_unit_hex },
+    { "ActingUnits", e_acting_units },
+    { "HexFlood", e_hex_flood },
+    { "HexFree", e_hex_free },
+    { "UnitTop", e_unit_top },
+    { "StatusText", e_status_text },
+    { "CommitShot", e_commit_shot },
+    { "TargetRule", e_target_rule },
+    { "MayShoot", e_may_shoot },
+    { "HoveredUnit", e_hovered_unit },
+    { "HexSteps", e_hex_steps },
+    { "UnitState", e_unit_state },
+    { "TwinArrow", e_twin_arrow },
+    { "TwinPick", e_twin_pick },
+    { "PinPreviews", e_pin_previews },
+    { "MoveUnit", d_place_unit },
 };
 
 static const Reg DEBUG_FUNCS[] = {
@@ -1915,6 +4148,7 @@ static const Reg DEBUG_FUNCS[] = {
     { "ReadString", d_read_string },
     { "Handle", d_handle },
     { "FindDword", d_find_dword },
+    { "PlaceUnit", d_place_unit },
 };
 
 static void register_all(lua_State *L, const Reg *r, int n)

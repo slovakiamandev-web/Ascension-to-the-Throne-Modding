@@ -4,11 +4,12 @@ Mods and modding tools for **Ascension to the Throne** (DVS / 1C, 2007), by slov
 
 - **AttT Mod Framework** - the mod loader, the **AttT Mod Manager** (switch mods on and off, set their
   order, change their settings, install them from zips, start the game), ModAPI - the toolkit mods are built
-  with - and five fixes for the game itself.
+  with - and seven fixes for the game itself. It also runs in the sequel, *Ascension to the Throne: Valkyrie*
+  (a download of its own).
 - **AttT Overhaul** - a collection of mods built on it: new quests and story, reworked magic and items, new
   lands, and a rebalanced game.
-- **Extras** - small mods of their own, not part of the Overhaul, each a separate download (for now:
-  **Teleport**).
+- **Extras** - small mods of their own, not part of the Overhaul, each a separate download: **Difficulty** (a
+  hardcore mode), **Portal Scrolls**, **Quick Portal Travel** and **Teleport**.
 
 The game's own files are never changed. Every mod is a folder of its own and can be switched on or off on its
 own. Texts in English, Russian, Polish and German. Works together with
@@ -31,6 +32,7 @@ own. Texts in English, Russian, Polish and German. Works together with
 - [Extras](#extras)
 - [Keys](#keys)
 - [Screen resolution and memory](#screen-resolution-and-memory)
+- [Valkyrie](#valkyrie)
 - [Languages](#languages)
 - [Reporting problems](#reporting-problems)
 - [Making your own mods](#making-your-own-mods)
@@ -41,7 +43,8 @@ own. Texts in English, Russian, Polish and German. Works together with
 
 - The **Steam version** of the game (1.1.128) in English, Russian, Polish or German.
 - Other copies (disc editions, GOG, other patches): the mods load, but every part that needs the game's own
-  program code switches itself off - battle effects, keys, the new lands, mouse speed.
+  program code switches itself off - for example battle effects or the new lands. The mod manager checks your
+  `ATThrone.exe` and tells you which parts these are.
 - Windows with .NET Framework 4.5 or newer (every Windows 10 and 11 has it).
 - Close the game while you install, update or uninstall.
 
@@ -49,10 +52,12 @@ own. Texts in English, Russian, Polish and German. Works together with
 
 | File | What it is |
 |---|---|
-| `AttT_Mod_Framework_<version>.zip` | **Needed.** The mod manager, the framework and its five fixes. |
+| `AttT_Mod_Framework_<version>.zip` | **Needed.** The mod manager, the framework and its seven fixes. |
 | `AttT_Overhaul_<version>.zip` | The Overhaul's mods. Needs the framework. |
 | `AttT_Extra_<name>_<version>.zip` | An extra: a small mod of its own, with or without the Overhaul. Needs the framework. |
-| `AttT_Mod_Framework_<version>_Developer_Kit.zip` | Optional: tools and documentation for making your own mods. |
+| `AttT_Overhaul_<version>_and_Difficulty_<version>.zip` | The Overhaul and the Difficulty extra in one download. Needs the framework. |
+| `AttT_Mod_Framework_<version>_Developer_Kit.zip` | Optional: tools and documentation for making your own mods (both games). |
+| `AttT_Valkyrie_Mod_Framework_<version>.zip` | The framework for the sequel, *Ascension to the Throne: Valkyrie* - see [Valkyrie](#valkyrie). |
 
 Every zip has its own README with the full instructions. The program files (the manager and five DLLs) have
 no publisher's signature, so Windows SmartScreen or an antivirus may warn about them - their source code is
@@ -66,9 +71,9 @@ in [`source/`](source/).
    `ModFramework` and the folder `Mods`. It never replaces one of the game's own files.
 3. Start `AttT Mod Manager.exe` once. It puts the framework's file in place - `Resource2.pak` (in the Polish
    game `Resource3.pak`) next to the game's own files, which stay untouched. The window title then says
-   "framework 2.0.2".
-4. Install the **Overhaul**: press **Install...** in the manager and pick its zip - or unpack the zip into the
-   game folder.
+   "framework 2.0.3".
+4. Install the **Overhaul**: press **Install...** in the manager and pick its zip (and any extras - several
+   zips at once are fine) - or unpack the zips into the game folder.
 5. Press **Play** in the manager, or start the game from Steam as always - both load the mods.
 
 Start a **new game** for the experience the Overhaul is balanced for. Old saves load and play, but what the
@@ -100,12 +105,18 @@ Until you have run the manager once, the game keeps running the old collection a
 |---|---|
 | The list | Every mod in `Mods`, in load order (top first). Untick a mod to switch it off. The Status column says why a mod will not load - for example "needs charm_slot, which is switched off". |
 | Up / Down | Move a mod in the load order. A mod cannot be moved past one it depends on; the manager says which. |
-| Settings | Open the mod's settings (its `config.txt`) in Notepad. Each setting has a comment above it. |
+| Settings | Open the mod's settings (its `config.txt`) in Notepad. Each setting has a comment above it. Shown only for mods that have settings. |
 | Install... | Install mods from zips - several at once, or drop zips onto the window. Updating a mod this way keeps your settings. |
 | Remove | Delete the mod's folder (untick it instead to keep it). |
 | Refresh | Read the `Mods` folder again. |
 | Play | Start the game. |
-| Framework menu | Install, update or uninstall the framework's file; let the game use 4 GB of memory. |
+| Framework menu | Install, update or uninstall the framework's file; let the game use 4 GB of memory; check the game's exe. |
+
+**Game exe check:** some of the framework's features change the game's own program code, and do it only where
+that code is exactly what they were made for. The manager compares your `ATThrone.exe` with it when it starts.
+If your exe is not the Steam one (another edition, a patched or changed exe), it shows once which features will
+be switched off and what that means; *Framework* > *Check the game's exe...* opens the report any time, with a
+button to copy it into a bug report.
 
 The list is kept in `Mods\modlist.txt`. A mod you add while the manager is closed appears in it - switched
 on - the next time the manager or the game starts.
@@ -128,7 +139,8 @@ Each is a mod folder you can switch off in the manager.
 
 - **Memory leak fix** - fixes the game's own memory leak, which lost about 45 MB every time a world was built
   (new game, loading from the main menu, travelling to another continent) and crashed the game after about
-  17 of them. Also fixes a crash when quitting through the menu.
+  17 of them. Also fixes a crash when quitting through the menu, and a rare battle freeze: when a big enemy
+  group attacked a unit boxed in by others, the game could hang for good.
 - **No edge panning** - the camera no longer turns when the cursor touches the edge of the screen; turn it
   with the right mouse button.
 - **Extra resolutions** - adds 1920x1080 and 2560x1440 to the Options screen.
@@ -136,6 +148,10 @@ Each is a mod folder you can switch off in the manager.
   proportions on wide screens.
 - **Mouse sensitivity** - F9 / F10 make the mouse slower / faster (kept in its settings). Handy for remote
   play, where the cursor races.
+- **Game menu in enemy turns** - Esc opens the game menu in battle during the enemies' turns too, so you can
+  load a save or quit without waiting for your turn.
+- **Battle fast forward** - hold Shift in battle and everything goes 3 times faster: your troops, the enemies'
+  turns, spell effects and the camera. Key and speed are in its settings.
 
 ## The Overhaul's mods
 
@@ -146,15 +162,17 @@ Each is a mod folder you can switch off in the manager.
   listed in `Mods\unit_balance\balancing_changes.txt`. The three dark portals by Sir Gilbert's castle are three
   different fights: the cult's mages, the undead with three summoners who raise the fallen, and the cult's heavy
   infantry with spear throwers. The battle for Amaz no longer repeats its fights: the ship crews and the camp's
-  last army each have a crew of their own.
+  last army each have a crew of their own. Battles in Annaroth pay 0.9 and in Airath 0.8 of their gold and
+  experience, so the late lands do not make the hero outgrow them. Gilbert's menagerie keeper also sells young
+  wolves.
 - **Scapegoat fix** *(optional)* - Scapegoat can no longer freeze the whole enemy army when its target is
   boxed in.
 - **Spell rework** - lasting spells run for 3 turns, speed spells change speed sensibly, Dispel removes only
   what it should (and only magic weaker than its own), Lightning strikes up to five units, healing leaves a
   small shield, big area spells cost more. Every wizard teaches at least four spells; the protection spells
   are gone.
-- **Spell AI** - enemy casters use their support spells (Hermes' Sandals, Armor, Curse, Slowdown, Dispel)
-  when they actually help, and attack when that is better.
+- **Spell AI** - enemy casters use their support spells (Hermes' Sandals, Armor, Curse, Slowdown, Dispel,
+  Siphon) when they actually help, and attack when that is better.
 - **Chest rework** - chests inside towns and castles are gone. Chests in the wild pay gold or authority by
   how dangerous the area around them is.
 - **Hero training** - every town's trainers - combat instructors, wizards, monks and blacksmiths - teach your
@@ -166,13 +184,20 @@ Each is a mod folder you can switch off in the manager.
 ### New magic, items and abilities
 
 - **New spells** - Stone Spear, Curse of Frailty, Volley, Swap, Siphon, Stone, Meteor, Creeping Rot, Hermes'
-  Host and Chain Lightning.
+  Host, Chain Lightning, Silence (an enemy group cannot cast), Blindness (it cannot shoot) and Bastion (a
+  shield on your group).
 - **Altar trials** - nine altars across the three continents test you in a battle of pure magic: the altar
   sets your stats and spells, you solve the fight, and you learn the altar's spell. Each needs a certain
   magic power.
 - **Combat school** - a COMBAT spell school for warriors: Throw Dagger, Sunder, Cleave, Bloodthirst,
   Demoralise, Whirlwind and Execution. Each is won by beating a town's instructor in a duel of steel. The
   strikes swing your weapon instead of a mage's cast.
+- **Archer techniques** - Helga, Eneya and Kasim learn archer techniques of their own as the story goes on:
+  Snipe, Piercing Shot, Artillery Stance, Pinning Shot, Rain of Arrows, Disengage, Hunter's Mark, and the
+  passives Ricochet and Twin Shot. With Twin Shot every shot also sends a second, real arrow, and both targets
+  take their damage together: aim at an enemy and the other one's health bar shows what the second arrow will
+  do, or press T over an enemy to mark it (T over another, or a click on any enemy, shoots both; X takes the
+  mark back).
 - **Charm slot** - a new inventory slot for charms.
 - **Charms** *(needs Charm slot)* - charms with special battle effects - archers cannot shoot you, every enemy
   aims at you, you act first, you can raise the fallen, and more.
@@ -195,15 +220,25 @@ Each is a mod folder you can switch off in the manager.
   walk is can be set in its settings.
 - **Innkeeper gossip** - ask innkeepers "What's new around these parts?" - their rumours lead to quests.
 - **Companion levels** - named companions (Kira, Helga, Eneya, Rafael and others) keep up with your hero: never
-  below his level, even when they join late, and they learn new spells.
+  below his level, even when they join late, and they learn new spells and techniques at set places of the
+  story.
 - **Companions** - new companions with stories of their own, and a proper goodbye for some old ones: each asks
-  to be taken somewhere, says farewell and stays in the world.
+  to be taken somewhere, then goes home or stays with you. One who went home (Kira too) joins you again when
+  asked. Brandt and General Harbord learn combat techniques - Brandt a Defensive Stance of his own, Harbord a
+  Whirlwind with his halberd.
+- **Garrison** - leave troops and companions with any innkeeper and take them back at any other: the innkeeper
+  opens a garrison window where you drag troops between your army and the garrison (10 troops). Taking troops
+  back needs free authority.
+- **Albert's shooters** - the FIND ALBERT quest moves to Conrad's castle: archers are for hire in Huntervill
+  from the start, shooters once you have rescued Albert.
+- **More portals** - two more town portals: the old coliseum, and Sir Gilbert's castle (through his residence).
 - **Kira's path** - Kira's way round the battalion on the sand spit near Fishmer, as she promised when she
   joined.
 - **The hidden coven** - a hidden coven behind the mountains - Witches for hire, so a mage army can start
   early.
 - **Faith** - shrines across the land. Pray to hear the Warden's story, grow your FAITH, and learn seven HOLY
-  spells from the monks. The Warden rewards the faithful.
+  spells from the monks. The Warden rewards the faithful. Not sure where to begin? Ask the monk in Fishmer;
+  once you have prayed, every monk tells how many statues stand in his lord's lands.
 - **The Warden's Isle** *(needs Faith)* - strange lights on an island off the coast. Drive out what came
   through, and the Sisters of the Gate join your cause.
 - **The southern road** - Sir Gilbert's south gates open after the battle for Amaz - his own gate leaves swing
@@ -220,6 +255,14 @@ Each is a mod folder you can switch off in the manager.
 Small mods of their own: not part of the Overhaul, and they work with or without it. Each is a separate
 download; install it with the manager's **Install...** button like any other mod.
 
+- **Difficulty** - a harder game. Stronger enemies, many battles laid out anew with more or stronger troops and
+  champions whose auras help their allies, enemies that pick their targets like a careful player and fight with
+  a plan, no attack spells for the hero except Fireball, a 10-unit cap per unit type, fewer rewards and a
+  cheaper start. Every part is a setting you can change or switch off. Balanced with the Overhaul, and it works
+  without it too; the Overhaul and Difficulty zip has both in one download.
+- **Portal Scrolls** - every jeweller sells portal scrolls; press P to open the portal map, and a trip without
+  the Portal spell costs one scroll.
+- **Quick Portal Travel** - the portal travel video lasts 1 second instead of 3.7 (a setting).
 - **Teleport** - press X to jump about five steps forward, the way the hero is facing. The landing spot is
   not checked, so you can jump fences, rocks and roofs. The key and the distance are in its settings.
 
@@ -227,11 +270,13 @@ download; install it with the manager's **Install...** button like any other mod
 
 | Key | What it does |
 |---|---|
-| P | Open the portal map, once your hero knows the Portal spell. |
-| Shift (hold) | Take the form of the beast and run fast - after the werewolf quest. |
+| P | Open the portal map, once your hero knows the Portal spell (with the Portal Scrolls extra: or with a scroll). |
+| Shift (hold) | In the world: take the form of the beast and run fast - after the werewolf quest. In battle: everything goes 3 times faster. |
+| Esc | In battle, also during the enemies' turns: the game menu. |
 | C | In battle: finish the camera move at once (hold it to skip every camera move). Can be changed in the battle camera's settings. |
+| T / X | In battle, on the turn of an archer who knows Twin Shot: T over an enemy marks it as a target, X takes the mark back. |
 | F9 / F10 | Mouse slower / faster. |
-| X | Jump forward (the Teleport extra). Can be changed in its settings. |
+| X | In the world: jump forward (the Teleport extra). Can be changed in its settings. |
 
 ## Screen resolution and memory
 
@@ -243,8 +288,19 @@ kept as `ModFramework\ATThrone.exe.backup`; choose the menu item again to switch
 integrity of game files* puts the original program back - set the option again afterwards.
 
 [AttT-Fix](https://github.com/Leftaseer/AttT-Fix) (a separate project) works together with the framework and
-is recommended for wide screens and better graphics. When it is installed, Extra resolutions, Wide-screen UI
-scaling and Mouse sensitivity step aside and leave those jobs to it.
+is recommended for wide screens and better graphics. It also lets the game run in a window and fixes the
+crashes after Alt+Tab. When it is installed, Extra resolutions, Wide-screen UI scaling and Mouse sensitivity
+step aside and leave those jobs to it.
+
+## Valkyrie
+
+The framework also runs in the sequel, **Ascension to the Throne: Valkyrie** (Steam): one program that
+recognises which game it runs in. Its download, `AttT_Valkyrie_Mod_Framework_<version>.zip`, has the mod manager,
+the mod loader, ModAPI and five fixes: the memory leak fix (about 60 MB lost with every world load there; it
+also fixes a crash when quitting to the main menu and the battle freeze), edge panning, mouse speed, the game
+menu in enemy turns and battle fast forward. Install it the same way. Mods made for the first game, such as the
+AttT Overhaul and the extras, are made for its story and maps and do **not** work in Valkyrie. The developer kit
+serves both games.
 
 ## Languages
 
@@ -257,12 +313,14 @@ welcome. Games in other languages show the mods' texts in English. To force a la
 
 A mod with a problem is shown in red in the manager, with the reason. Otherwise please open an
 [issue](https://github.com/slovakiamandev-web/Ascension-to-the-Throne-Modding/issues) and describe what you
-did. Attach these files from the game folder:
+did. Paste the game exe check report (manager: *Framework* > *Check the game's exe...* > *Copy report*) and
+attach these files from the game folder:
 
 - `modapi_history.log` - everything the mods did (never larger than 10 MB)
 - `modloader.log` - the last start of the game
 - `__ATThrone__ERRORS__<date>.log` - the game's own crash records, if there are any
 - `Mods\modlist.txt` - which mods were on
+- `ModFramework\resources.log` and `ModFramework\framework_status.txt`
 
 Say which language version of the game you have, and whether AttT-Fix is installed.
 
@@ -279,7 +337,8 @@ The **developer kit** adds:
   items, troops, battles, map objects, terrain, whole new lands, saved data and more;
 - `Mods\example_mod` - a small, commented example to copy from;
 - `Mods\debug` - test tools: the hero's position and the nearest object's id on screen, gold and levels on a
-  key, test travel at every portal;
+  key, a teleport menu, noclip, finishing quest steps, a "something went wrong here" report, test travel at
+  every portal;
 - `Mods\harness` + `ModdingKit\harness.ps1` - run Lua in the running game from PowerShell;
 - `AGENTS.md` / `CLAUDE.md` - a guide to modding this game for AI coding assistants, and a good read for
   people too.
