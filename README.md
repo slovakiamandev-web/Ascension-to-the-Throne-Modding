@@ -8,8 +8,9 @@ Mods and modding tools for **Ascension to the Throne** (DVS / 1C, 2007), by slov
   (a download of its own).
 - **AttT Overhaul** - a collection of mods built on it: new quests and story, reworked magic and items, new
   lands, and a rebalanced game.
-- **Extras** - small mods of their own, not part of the Overhaul, each a separate download: **Difficulty** (a
-  hardcore mode), **Portal Scrolls**, **Quick Portal Travel** and **Teleport**.
+- **Extras** - small mods of their own, each a separate download that works with or without the Overhaul:
+  **Difficulty** (a hardcore mode), **Portal Scrolls**, **Quick Portal Travel** and **Teleport**. Portal Scrolls
+  and Quick Portal Travel are part of the Overhaul too.
 
 The game's own files are never changed. Every mod is a folder of its own and can be switched on or off on its
 own. Texts in English, Russian, Polish and German. Works together with
@@ -203,7 +204,11 @@ Each is a mod folder you can switch off in the manager.
   aims at you, you act first, you can raise the fallen, and more.
 - **Tiered rings and amulets** - 16 lines of rings and amulets in up to four tiers. Each banker along the road
   sells the next tier and takes your old one in trade.
-- **Portal key** - P opens the portal map once your hero knows the Portal spell.
+- **Portal key** - P opens the portal map once your hero knows the Portal spell (Portal scrolls takes the key
+  over while it is on).
+- **Portal scrolls** - every jeweller sells portal scrolls (5 gold); press P to open the portal map, and a trip
+  without the Portal spell costs one scroll. Key and price are settings.
+- **Quick portal travel** - the portal travel video lasts 1 second instead of 3.7 (a setting).
 
 ### Battle screen
 
@@ -252,8 +257,9 @@ Each is a mod folder you can switch off in the manager.
 
 ## Extras
 
-Small mods of their own: not part of the Overhaul, and they work with or without it. Each is a separate
-download; install it with the manager's **Install...** button like any other mod.
+Small mods of their own that work with or without the Overhaul. Each is a separate download; install it with the
+manager's **Install...** button like any other mod. Portal Scrolls and Quick Portal Travel are part of the
+Overhaul too - their own zips are for players without it.
 
 - **Difficulty** - a harder game. Stronger enemies, many battles laid out anew with more or stronger troops and
   champions whose auras help their allies, enemies that pick their targets like a careful player and fight with
@@ -270,7 +276,7 @@ download; install it with the manager's **Install...** button like any other mod
 
 | Key | What it does |
 |---|---|
-| P | Open the portal map, once your hero knows the Portal spell (with the Portal Scrolls extra: or with a scroll). |
+| P | Open the portal map, once your hero knows the Portal spell - or with a portal scroll (Portal scrolls). |
 | Shift (hold) | In the world: take the form of the beast and run fast - after the werewolf quest. In battle: everything goes 3 times faster. |
 | Esc | In battle, also during the enemies' turns: the game menu. |
 | C | In battle: finish the camera move at once (hold it to skip every camera move). Can be changed in the battle camera's settings. |
